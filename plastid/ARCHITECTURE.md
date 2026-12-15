@@ -56,3 +56,14 @@ Updated 2026-10-28. **Planned** means proposed, **Simulated** means software dem
 6. Prototype phone-to-Base connectivity: Wi-Fi AP join first; actual LTE routing after modem purchase.
 7. Benchmark web maps and offline map rendering on candidate Pi before final board purchase.
 8. Validate audio, battery safety and interruption-safe backup/restore on hardware before calling those features operational.
+
+## Pod audio candidate saved — 2026-12-15
+
+**Selected for prototype research: TinySine TSA6015** Bluetooth 4.0 audio receiver / hands-free call board. Manufacturer product: https://www.tinysineaudio.com/products/tsa6015-bluetooth-audio-receiver-with-microphone-input-phone-call . Listed ~$11.95; size 42 × 32 × 11 mm; powered by 5V micro-USB; two 3.5mm jacks (audio out / microphone in); manufacturer documents physical answer/end/reject button. **Not purchased or hardware-validated yet.** Pair to Android smartphone for HFP audio, while separately using existing ESP32-S3 Mini for Pod display/keypad and BLE data.
+
+**Candidate audio accessory shortlist** (not final purchases):
+- **Amplifier:** Adafruit PAM8302 mono 2.5W Class D breakout, product 2130, ~ $3.95, 15 × 24 mm; analog input, 4–8Ω speaker output. https://www.adafruit.com/product/2130 . Must verify analog audio output from TSA6015; not connect directly to raw phone headset output without level and wiring checks.
+- **Microphone:** TinySine *High Sensitivity Electret Microphone*, ~ $4.50, advertised for their telephone-capable receivers. https://www.tinysineaudio.com/products/high-sensitivity-electret-microphone . Confirm connector pinout (CTIA/OMTP) and physical fit; real gain/audio test required.
+- **Speaker:** 4Ω 3W 40mm speaker; alternatively Adafruit 3W 4Ω enclosed speaker product 4445 if space allows (~31×70×17 mm). https://www.adafruit.com/product/4445 . Match amp and housing; avoid speaker directly to line/headphone outputs.
+
+**Bench sequence:** connect TSA6015 by 5V supply to smartphone, first verify speaker/headphone + mic call; add small analog mono amp and speaker, solve gain/echo feedback; then wire ESP32-S3 for display/buttons. SMS, caller ID and arbitrary dial control are **not provided by the TSA6015's documented button interface**—Android companion link is separate. Require protected power and test charging when dock design is finalized.
