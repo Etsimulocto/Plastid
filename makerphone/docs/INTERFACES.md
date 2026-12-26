@@ -33,7 +33,8 @@ Device → host:
 | --- | --- | --- |
 | Display | SPI 2.4-inch TFT | controller, voltage and pins TBD |
 | Keypad | 3×4 matrix | connector and GPIO assignment TBD |
-| Left/right control | two I²C 5-way navigation boards | addresses TBD; don't assume both can share defaults |
+| Left analog joystick | Y axis = volume up/down; push switch = answer incoming / hang up active call / open dialer while idle; X axis reserved | Controller GPIO/ADC and switch levels TBD; debouncing and long-press protection required |
+| Right analog joystick | X/Y axes = four-direction menu navigation; push switch = confirm/OK | Controller GPIO/ADC and switch levels TBD; center dead zone and hysteresis required |
 | Cellular | separate LTE modem via suitable link | model, AT interface, voltage, SIM and antenna TBD |
 | Bob | separate audio module requirement | wiring/interface and placement TBD |
 | USB-C | service/firmware and host diagnostic access | topology TBD |
@@ -41,3 +42,7 @@ Device → host:
 | microSD | base archive | capacity, file format and recovery protocol TBD |
 
 **Safety**: no suggested wiring or dock pinout should be interpreted as tested. Do not connect a LiPo, modem supply or magnetic power contacts from this document alone.
+
+## Rev 0 control mapping — user-approved concept (2026-12-26)
+
+**The large ESP32-S3 development board is the Phone controller.** The full-size analog joysticks are **temporary bench parts**, not final mechanical choices. Left joystick **up/down = volume +/−**, **click = context-aware Answer (incoming), Hang Up (active), or Dialer (idle)**. Recommend **hold-to-hang-up** to avoid dropped calls; exact duration to be tested. Left/right movement of the left stick is presently unused. Right joystick **up/down/left/right = menu navigation; click = OK**. A separate pair of physical answer/end buttons is not needed for the first test plate. This is only a design mapping; **the firmware and physical operation have not been implemented or verified**. Joystick modules may use 3.3V supply; confirm actual board labels and joystick output voltage before connecting ESP32 GPIO.
