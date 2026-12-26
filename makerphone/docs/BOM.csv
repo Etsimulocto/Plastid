@@ -2,7 +2,7 @@ Component,Target or candidate,Quantity,Status,Evidence/next step
 Compute,ESP32-S3 or Raspberry Pi Zero 2 W,1,unverified,Architecture decision open
 TFT display,2.4 inch 320x240 landscape target,1,unverified,Identify module controller and voltage
 Keypad,3x4 phone keypad,1,unverified,Verify exact version and mounting
-Navigation and call/volume controls,Large analog joystick modules with push switch,2,bench parts arrived; untested,Left = volume and call contextual click; right = four-way navigation and select; final mini joystick TBD
+Navigation and call/volume controls,Large analog joystick modules with push switch,2,bench parts arrived; untested,Left X = previous/next top-level screen; Y = volume; click = call contextual; right = menu navigation and select; final mini joystick TBD
 Separate Call/End buttons,Not required for Rev 0,0,prototype design decision,Context-aware left joystick click replaces two buttons; evaluate optional dedicated emergency/accessible fallback later
 Modem,Separate LTE unit,1,unverified,Validate exact part with AT&T test SIM
 Battery and power,LiPo charger protection regulation,1,unverified,Power budget and safety review
