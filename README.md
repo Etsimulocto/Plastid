@@ -44,9 +44,9 @@ On the Pi development host: USB ESP32-S3 enumerated at `/dev/ttyACM0`, identifie
 
 ## Software and docs
 
-- [Pi/PC app instructions](plastid/README.md) — full-app restoration and optional Base/Pod simulator.
+- [Windows PC and Pi app instructions](plastid/README.md) — full UI, PC desktop launcher, Pi transport and Base/Pod simulator.
 - [Identity and migration](PLASTID_IDENTITY.md) — Plastid is the only current product name.
 - [Architecture and engineering checklist](plastid/ARCHITECTURE.md) — subsystem interfaces, open decisions and test gates.
 - `makerphone/` — retained **historical** staging material, not a second product or current documentation authority.
 
-Development is on `setup/makerphone-lab` (historic branch label; product remains **Plastid**). No ZIP download is needed to pull documentation or integration scripts.
+Development is on `setup/makerphone-lab` (historic branch label; product remains **Plastid**). The full browser app is now tracked at `plastid/plastid_lab.html`, with Windows `plastid/START_PLASTID_PC.bat` (Web Serial) and Raspberry Pi local-USB bridge workflows. No ZIP download is required to obtain the PC app. Do not use connected HappyJarz serial ports as Plastid hardware.
