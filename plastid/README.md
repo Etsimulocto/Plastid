@@ -122,3 +122,19 @@ git pull origin setup/makerphone-lab
 ```
 
 **Pi warning:** this committed HTML is currently built around browser Web Serial on Windows, whereas the older Pi installer used a local Python serial bridge. The two transports are not yet unified; backing up a customized Pi app and testing its original launch method is required before replacing that Pi runtime. Do not run restore/install scripts merely to update the docs.
+
+### Pinout & Wiring Lab — added 2026-12-26
+
+Open **Pinout & Wiring** in the full Plastid app's tab bar. The new `plastid/wiring_lab.js` adds a per-signal planning register for the large ESP32-S3-WROOM-1 Phone controller, the 2.4-inch SPI TFT + SD, 3×4 phone keypad, two analog sticks and an optional eight-channel breakout. Each signal has an initially **blank/unassigned GPIO**, wire-color entry, physical test status (Planned/Wired/Tested), and notes. Separate per-device power/ground records and assembly notes are editable.
+
+The app checks duplicate GPIO assignments, joystick axes on non-ADC GPIOs, native USB GPIO19/20, boot strapping GPIO0/45/46, octal-PSRAM GPIO35/36/37, onboard LED GPIO48 and potential UART 43/44. These are **heuristic warnings only**, not validated wiring instructions. TFT module controller, header orientation and voltage/power requirements are **unverified**. Verify on bench before connecting. SPI sharing may legitimately require an intentional duplicate GPIO and will still be flagged until reviewed.
+
+Plans auto-save to this browser's localStorage under `plastid-wiring-plan-v1`. **Export JSON** makes a portable backup; **Export CSV** produces the signal list; **Import JSON** restores an existing plan. This workspace never accesses USB, flashes firmware, tests physical continuity, or changes the GPIO allocation in ESP32 firmware.
+
+From Windows PowerShell, update and start:
+
+```powershell
+cd $HOME\Plastid
+git pull origin setup/makerphone-lab
+.\plastid\START_PLASTID_PC.bat
+```
