@@ -13,11 +13,11 @@ cd ~/Plastid
 git pull origin setup/makerphone-lab
 ```
 
-The **full prior app** is preferred for Phone UI design; don't confuse it with the smaller `pi_bench.py`, which is only a bench/diagnostics interface.
+The **full Plastid browser app** is now committed as `plastid_lab.html` on this branch. Do not confuse it with the smaller `pi_bench.py`, which is only a bench/diagnostics interface.
 
 ### Full app with optional visual UI editor and Base/Pod studio
 
-If the full app has already been restored locally and `plastid/plastid_lab.html` exists:
+With the full app in the repository, on the Raspberry Pi:
 
 ```bash
 cd ~/Plastid
@@ -28,7 +28,7 @@ python3 plastid/pi_bridge_server.py --port /dev/ttyACM0
 
 Open **http://127.0.0.1:8765** locally. Refresh with Ctrl+Shift+R after integration. Stop other processes occupying the same port/serial device before starting the bridge.
 
-If full-app HTML is missing, `restore_full_app.py` attempts to restore it from the **historical local source** on that Pi. This is conditional: it may fail if the earlier downloaded app is absent; the full app itself is **not currently committed as a standalone source artifact**. Run only if you have the original local source:
+The historical `restore_full_app.py` is a **legacy recovery helper** for older local copies. The source is now committed. **Do not run restore over a newer locally customized Pi HTML** unless you intend to replace that app version and have made a backup. Historical command for reference:
 
 ```bash
 python3 plastid/restore_full_app.py
@@ -68,3 +68,30 @@ python3 plastid/install_desktop.py
 This installs **Plastid.desktop** to `~/Desktop` and the app menu, installs `~/.local/share/icons/plastid.svg`, and creates `~/.local/bin/plastid-launch`. Double-click **Plastid**; on some Pi desktops select **Allow Launching** on first use. If the existing full app is running, the launcher opens it in the browser; otherwise it tries to start `plastid/pi_bridge_server.py --port /dev/ttyACM0` and then opens `http://127.0.0.1:8765`. It **does not replace the full HTML app or flash firmware**. The bridge must already be installed for the app to launch.
 
 Troubleshooting: `~/.local/state/plastid/launcher.log`. The SVG is a vector adaptation intended for small Linux desktop icons, not pixel-identical to the generated artwork.
+
+## Windows PC — full Plastid Lab, no Raspberry Pi required
+
+The `plastid_lab.html` browser app, UI editor, and Base/Pod simulation scripts are **committed** to this branch. On a Windows PC with Python 3 and Git:
+
+```powershell
+cd $HOME
+git clone --branch setup/makerphone-lab --single-branch https://github.com/Etsimulocto/Plastid.git Plastid
+cd .\Plastid
+.\plastid\START_PLASTID_PC.bat
+```
+
+If the repository already exists, use `cd $HOME\Plastid; git pull origin setup/makerphone-lab` instead of cloning.
+
+The launcher starts a local-only HTTP server and opens **http://127.0.0.1:8765/plastid_lab.html** in the default browser. **Use Microsoft Edge or Chrome**: the app's **Connect USB** button uses browser Web Serial, with a manual port chooser. There is **no Pi serial bridge**, no pip requirements, no automatic hardware connection and **no flash operation**.
+
+**Protect other devices:** The user's HappyJarz stand may also show up with Espressif USB VID:PID `303A:1001`; identical IDs do not distinguish devices. Windows was last observed with **COM5 = 4 MB flash / 2 MB PSRAM** and **COM7 = 16 MB flash / 8 MB PSRAM** (read-only esptool reports). These assignments are not permanent and do not prove the purpose of each connected device. Identify your Plastid board before connecting in Web Serial, or temporarily unplug unrelated ESP32 devices. Do not send Plastid commands to a HappyJarz stand.
+
+**Important limitations:** UI menus, Base/Pod functionality, and any keypad/TFT drawings remain simulated until matching firmware and physical parts are wired and tested. The app can exchange JSON with compatible ESP32 firmware, but it does not implement actual Android calling, Bluetooth audio, keypad, or TFT drivers. The Windows build has not been exercised on the user's Windows PC yet.
+
+If port 8765 is already being used by an SSH tunnel or another server, stop that process, or run:
+
+```powershell
+python plastid\launch_plastid_pc.py --port 8766
+```
+
+Pi and Windows now share the same **source interface** on this branch; they use different USB transports (Pi local bridge versus Windows Edge Web Serial) until a unified transport chooser is implemented.
