@@ -31,7 +31,6 @@ const redraw=()=>host.redraw();
 function screens(){return config.screens.slice()}
 function show(id){
  if(!ALL.includes(id))return;
- if(!config.screens.includes(id))config.screens.push(id);
  host.showPage(id);redraw();const header=document.querySelector('#plastid-screen-current');if(header)header.textContent=safeName(id);
 }
 function cycle(step){
@@ -77,7 +76,8 @@ function options(id){
 }
 function right(dir){
  const page=current(),items=options(page);
- let i=focus[page]||0;
+ if(!items.length){if(dir==='select')show('Home');return;}
+ let i=Math.min(focus[page]||0,items.length-1);
  if(dir==='up')focus[page]=(i-1+items.length)%items.length;
  else if(dir==='down')focus[page]=(i+1)%items.length;
  else if(dir==='left'||dir==='right'){
