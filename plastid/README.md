@@ -95,3 +95,30 @@ python plastid\launch_plastid_pc.py --port 8766
 ```
 
 Pi and Windows now share the same **source interface** on this branch; they use different USB transports (Pi local bridge versus Windows Edge Web Serial) until a unified transport chooser is implemented.
+
+### Built-in GUI editing and joystick control simulation (2026-12-26)
+
+The full PC lab includes both the existing **Visual UI editor** (fonts, colors, text size, keypad sizing, contrast and preview width) and the new **Screen & Controls Editor** in `screen_editor.js`. This adds a user-customizable top-level Phone screen carousel, per-screen display names, visibility toggles, move-up/down order, live preview, layout JSON export/import and reset. The screen layout is saved **locally in the browser** under `plastid-screen-layout-v2`, separately from contacts/messages and the appearance theme. The Home screen cannot be removed.
+
+**LEFT joystick:** left/right cycle the enabled screens directly (no menu required); up/down change preview volume in 5% steps; click contextually opens Dialer, answers a simulated incoming call or requests a second click to end a simulated active call. **RIGHT joystick:** up/down moves menu focus; left/right changes a highlighted quick setting (brightness, text size, ringtone or volume); click chooses/open the highlighted item. Built-in quick screens are **Display** and **Sound**, and can be reordered or hidden. Some other screens open the existing PC app panes. Incoming calls and audio controls in this stage are **simulation only**; no real telephone, OS volume or display-backlight control occurs.
+
+Keyboard test shortcuts (with focus outside an input): `I J K L` = LEFT joystick, arrow keys = RIGHT joystick, `C` = LEFT click, Enter = RIGHT click, Escape = back. The two virtual phone buttons in the legacy simulator remain bench UI controls; Rev 0 physical Plate needs no separate Call/End buttons.
+
+**Hardware input caveat:** Real joystick motion, panel brightness, OS/audio volume, and Android dialing are not yet wired into firmware or phone services. This update changes browser UI behavior only. Never confuse a connected HappyJarz ESP32 with the Plastid controller.
+
+Windows update:
+
+```powershell
+cd $HOME\Plastid
+git pull origin setup/makerphone-lab
+.\plastid\START_PLASTID_PC.bat
+```
+
+Pi source update (if a Pi checkout exists):
+
+```bash
+cd ~/Plastid
+git pull origin setup/makerphone-lab
+```
+
+**Pi warning:** this committed HTML is currently built around browser Web Serial on Windows, whereas the older Pi installer used a local Python serial bridge. The two transports are not yet unified; backing up a customized Pi app and testing its original launch method is required before replacing that Pi runtime. Do not run restore/install scripts merely to update the docs.
