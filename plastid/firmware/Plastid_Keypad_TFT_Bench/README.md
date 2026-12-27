@@ -49,3 +49,12 @@ The 25ms software debounce is unchanged, and brief pauses may still be necessary
 This symptom suggests native USB CDC/JTAG transmit calls can delay the loop when no desktop program is reading serial output, independent of the TFT redraw. Version 0.4 guards serial writes, skips them when the host is unavailable or TX space is insufficient, and configures the ESP32-S3 hardware CDC transmit timeout to zero. This preserves quick local keypad input and the physical display even with Serial Monitor closed, while still sending key events when a host has the port open. Verify on real hardware; no tests were run in the user's Arduino IDE remotely.
 
 Pull the branch, reopen `Plastid_Keypad_TFT_Bench.ino`, compile (✓), upload (→) to the **verified Phone board**, then test with Serial Monitor **closed**. In the desktop app reconnect and test USB events; if the firmware refuses to identify, capture the Hello/status log because the nonblocking transmit gate may be too restrictive for that selected USB mode.
+
+
+## Physical TFT integration with Plastid Lab (firmware 0.5)
+
+The PC app now sends `{"op":"display.page","title":"HOME","line1":"...","line2":"...","line3":"...","line4":"..."}` over the **verified Plastid Phone USB serial port** after connection and when a page changes. It is a compact **text layout**, **not** a pixel-perfect canvas mirror; it does not change the simulator's editable screen styling. An explicit **Sync TFT** button appears immediately below the 320×240 preview. This first pass renders Home, Phone dialer, Messages, Contacts, Settings, and Diagnostics summaries on the actual ILI9341.
+
+**Both sides must update.** Git pull downloads the changed PC app and `.ino` sketch, but the TFT won't understand the new commands until the updated sketch is compiled and uploaded to the **verified Phone ESP32-S3**. Open the serial-free Plastid Lab app in Edge after closing Arduino Serial Monitor. Only one program can use the COM port at once. The PC app's existing firmware verification continues to protect against connecting the wrong board.
+
+Known limits: app's custom canvas themes/pixel sprites are **not mirrored**; physical touch and nav switches are not wired; when no USB host is connected the TFT starts in the local key-test display. If screen synchronization does not appear, first verify PC USB says connected, then click **Sync TFT** and inspect Logs for USB messages. If keypad remains slower with Serial Monitor closed, that performance issue is still **not resolved/verified** by this change.
