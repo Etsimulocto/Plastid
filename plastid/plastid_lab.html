@@ -102,7 +102,7 @@ async function openPlastidPort(port,automatic=false){
   });
   readSerial();
   // Request identity only; the scanner firmware responds with a Plastid hello.
-  await state.writer.write(new TextEncoder().encode(JSON.stringify({op:'hello',app:'Plastid Lab',version:'0.1.0'})+'\\n'));
+  await state.writer.write(new TextEncoder().encode(JSON.stringify({op:'hello',app:'Plastid Lab',version:'0.1.0'})+'\n'));
   const accepted=await valid;
   if(!accepted){
    log('WARN','USB',automatic?'Auto-connect skipped: port did not identify as Plastid Phone':'Selected port did not identify as Plastid Phone');
