@@ -138,3 +138,10 @@ cd $HOME\Plastid
 git pull origin setup/makerphone-lab
 .\plastid\START_PLASTID_PC.bat
 ```
+
+
+### Live 3×4 keypad text entry (2026-12-27)
+
+The PC app now supports **old-phone multi-tap** text composition through both the physical ESP32-S3 USB keypad and the simulated keypad. No new firmware upload is needed beyond the already-tested `Plastid_Keypad_Bench` sketch. Open **Messages** → **Start keypad typing**. The incoming hardware key events feed the same handler as mouse clicks on the virtual keypad. While text mode is active, keypresses edit the **Compose test message** textarea rather than navigating to the Phone dialer. In the default abc mode, tap `2` once/twice/three times for a/b/c; pause about one second to accept a letter, or press another key. `7` and `9` have four letters. `0` inserts a space; `1` and `*` cycle punctuation; `#` switches abc → ABC → 123. Use **⌫ Delete** to erase characters and **Finish typing** to return the physical keypad to dialing mode. Incoming USB hardware events are not echoed back to the board. **Save draft** is local only; it never sends an SMS.
+
+If another program holds the serial port, **close Arduino IDE's Serial Monitor before connecting Plastid Lab**. This update is browser-side and does not need an Arduino upload. The current firmware reports key-press edges only, so multi-tap relies on separate quick presses rather than holding down a button.
