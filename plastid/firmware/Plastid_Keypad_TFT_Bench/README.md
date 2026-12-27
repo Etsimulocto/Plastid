@@ -36,3 +36,9 @@ Red 2.4" SPI TFT presumed ILI9341 (controller marking unverified):
 - If compile error mentions `Adafruit_ILI9341.h` or `Adafruit_GFX.h`, install those libraries through Arduino Library Manager, then Verify again.
 
 **Not tested on the actual user hardware yet**; source created and committed, no remote flashing, compilation or optical test completed.
+
+## Faster key response (firmware 0.3)
+
+The initial TFT demo repainted all 76,800 pixels when any keypad button was pressed. On conservative 10MHz breadboard SPI that blocked keypad scanning and caused missed rapid presses. Firmware 0.3 prints key USB events first and updates only the last-key and key-history rectangles, leaving the rest of the screen unchanged. The keypad GPIOs, ILI9341 pins and SPI clock are unchanged. Pull the branch, reopen the **same** `Plastid_Keypad_TFT_Bench.ino` in Arduino IDE, **Verify**, then **Upload** to the verified Phone COM port. This is a firmware change: a Git pull or PC app restart alone will not change the screen. Unplugging/replugging the board does not erase firmware.
+
+The 25ms software debounce is unchanged, and brief pauses may still be necessary for separate very short mechanical press/release cycles. This fix has not yet been compiled or tested on the physical TFT.
