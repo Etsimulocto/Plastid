@@ -2,6 +2,16 @@
 
 This is a **new, separate** firmware sketch. The proven `Plastid_Keypad_Bench` sketch remains unchanged. Uploading replaces the sketch *on the chosen ESP32*, so verify the board identity first.
 
+## Verified status / next session (2026-12-27)
+
+- **Last version confirmed running on hardware: v0.6.** Arduino Serial Monitor at 115200 showed `{"type":"hello","board":"esp32s3","fw":"plastid-keypad-tft-bench-0.6","project":"Plastid","protocol":1}` and periodic keypad status replies.
+- Physical phone keypad and TFT display operate together. User confirmed fast independent keypad response **without Serial Monitor open** after correcting Arduino ESP32S3 USB settings and uploading. Screen backlight, graphics and physical `Sync TFT` text changes work.
+- The browser's initial `????????` was a bad text-normalization regex; fixed on PC side, not a TFT hardware problem.
+- **v0.7 is source-only until verified on the user's board.** It implements `display.theme` with RGB565 background/text/accent, high contrast and bitmap font scale 1/2; the browser UI Editor is wired to send changes automatically, but exact live behavior still requires a fresh test.
+- Do **not** call the app a full framebuffer mirror: physical content is a distinct page-title/four-line UI. Phone/Pod/Base cellular, navigation-button, touch, audio and battery functions remain untested or simulated.
+- Known bench issue: Arduino IDE occasionally resets ESP32S3 board menu selections. **Recheck USB CDC On Boot = Enabled, Flash Size = 16MB, PSRAM = OPI before every deliberate firmware upload.** Sketchbook/library installation under OneDrive can encounter protected-folder problems; use a normal local sketchbook folder without disabling Windows security.
+- Daily app editing (PC HTML/JS or colors already supported in firmware) does **not** require Arduino. Firmware protocol/driver changes do. A safe one-click Arduino CLI-based uploader has been proposed but not implemented.
+
 ## Wiring
 ESP32-S3 N16R8 **Phone board**, 3.3V logic. Keypad remains as already tested: C1/C2/C3 → GPIO4/5/6; R1/R2/R3/R4 → GPIO7/8/9/10. Passive keypad does not need 3V3, 5V or GND. Keypad contact 8 not connected.
 
@@ -35,7 +45,7 @@ Red 2.4" SPI TFT presumed ILI9341 (controller marking unverified):
 - App cannot open USB: close Arduino Serial Monitor and any other program holding COM; verify board's new COM port after upload.
 - If compile error mentions `Adafruit_ILI9341.h` or `Adafruit_GFX.h`, install those libraries through Arduino Library Manager, then Verify again.
 
-**Not tested on the actual user hardware yet**; source created and committed, no remote flashing, compilation or optical test completed.
+**Current evidence (2026-12-27):** firmware v0.6 was compiled, uploaded and identified by an actual Phone ESP32-S3, with working local keypad and real TFT. The physical screen responded to PC-originated page-sync requests. The subsequent v0.7 theme functionality is committed but **not yet verified on the board**. GitHub edits do not install firmware automatically.
 
 ## Faster key response (firmware 0.3)
 
