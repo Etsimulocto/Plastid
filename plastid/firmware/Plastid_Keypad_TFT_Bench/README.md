@@ -42,3 +42,10 @@ Red 2.4" SPI TFT presumed ILI9341 (controller marking unverified):
 The initial TFT demo repainted all 76,800 pixels when any keypad button was pressed. On conservative 10MHz breadboard SPI that blocked keypad scanning and caused missed rapid presses. Firmware 0.3 prints key USB events first and updates only the last-key and key-history rectangles, leaving the rest of the screen unchanged. The keypad GPIOs, ILI9341 pins and SPI clock are unchanged. Pull the branch, reopen the **same** `Plastid_Keypad_TFT_Bench.ino` in Arduino IDE, **Verify**, then **Upload** to the verified Phone COM port. This is a firmware change: a Git pull or PC app restart alone will not change the screen. Unplugging/replugging the board does not erase firmware.
 
 The 25ms software debounce is unchanged, and brief pauses may still be necessary for separate very short mechanical press/release cycles. This fix has not yet been compiled or tested on the physical TFT.
+
+
+## Keypad instant only while Serial Monitor is open (firmware 0.4)
+
+This symptom suggests native USB CDC/JTAG transmit calls can delay the loop when no desktop program is reading serial output, independent of the TFT redraw. Version 0.4 guards serial writes, skips them when the host is unavailable or TX space is insufficient, and configures the ESP32-S3 hardware CDC transmit timeout to zero. This preserves quick local keypad input and the physical display even with Serial Monitor closed, while still sending key events when a host has the port open. Verify on real hardware; no tests were run in the user's Arduino IDE remotely.
+
+Pull the branch, reopen `Plastid_Keypad_TFT_Bench.ino`, compile (✓), upload (→) to the **verified Phone board**, then test with Serial Monitor **closed**. In the desktop app reconnect and test USB events; if the firmware refuses to identify, capture the Hello/status log because the nonblocking transmit gate may be too restrictive for that selected USB mode.
