@@ -186,6 +186,10 @@ void scanKeypad() {
 }
 void setup() {
   Serial.begin(115200);
+#if ARDUINO_USB_MODE && ARDUINO_USB_CDC_ON_BOOT
+  // ESP32-S3 native USB CDC/JTAG: never wait for a disconnected serial reader.
+  Serial.setTxTimeoutMs(0);
+#endif
   for(uint8_t c=0;c<3;c++)pinMode(COLS[c],INPUT_PULLUP);
   for(uint8_t r=0;r<4;r++)pinMode(ROWS[r],INPUT_PULLUP);
   SPI.begin(TFT_SCK,TFT_MISO,TFT_MOSI,TFT_CS);
