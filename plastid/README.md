@@ -82,11 +82,11 @@ cd .\Plastid
 
 If the repository already exists, use `cd $HOME\Plastid; git pull origin setup/makerphone-lab` instead of cloning.
 
-The launcher starts a local-only HTTP server and opens **http://127.0.0.1:8765/plastid_lab.html** in the default browser. **Use Microsoft Edge or Chrome**: the app's **Connect USB** button uses browser Web Serial, with a manual port chooser. There is **no Pi serial bridge**, no pip requirements, no automatic hardware connection and **no flash operation**.
+The launcher starts a local-only HTTP server and opens **http://127.0.0.1:8765/plastid_lab.html** in the default browser. **Use Microsoft Edge or Chrome**: the app's **Connect USB** button uses browser Web Serial, with a manual port chooser. There is **no Pi serial bridge**, no pip requirements, and **no flash operation**. Browser-side Auto-connect can retry a **previously authorized single** serial port after checking the Plastid firmware identity; it cannot grant permission automatically.
 
 **Protect other devices:** The user's HappyJarz stand may also show up with Espressif USB VID:PID `303A:1001`; identical IDs do not distinguish devices. Windows was last observed with **COM5 = 4 MB flash / 2 MB PSRAM** and **COM7 = 16 MB flash / 8 MB PSRAM** (read-only esptool reports). These assignments are not permanent and do not prove the purpose of each connected device. Identify your Plastid board before connecting in Web Serial, or temporarily unplug unrelated ESP32 devices. Do not send Plastid commands to a HappyJarz stand.
 
-**Important limitations:** UI menus, Base/Pod functionality, and any keypad/TFT drawings remain simulated until matching firmware and physical parts are wired and tested. The app can exchange JSON with compatible ESP32 firmware, but it does not implement actual Android calling, Bluetooth audio, keypad, or TFT drivers. The Windows build has not been exercised on the user's Windows PC yet.
+**Important limitations:** Phone keypad input and TFT text-page sync are **physically bench-tested** on the Windows-connected ESP32-S3 Phone, but many app features, Base/Pod functionality, both 5-way navigation controls and all calls/audio are still **simulated**. The ESP32 firmware provides the real keypad and SPI TFT drivers; the browser sends JSON commands. No actual Android calling, Bluetooth voice, SIM/modem, or final-product power/docking has been implemented.
 
 If port 8765 is already being used by an SSH tunnel or another server, stop that process, or run:
 
@@ -152,3 +152,26 @@ If another program holds the serial port, **close Arduino IDE's Serial Monitor b
 On Windows Edge/Chrome, **Auto-connect Phone** is enabled by default. After the user has granted Web Serial access through **Connect USB** at least once, Plastid attempts to connect on page launch or when a device is plugged in, **only if exactly one previously authorized serial port is available**. The app probes that serial port with the read-only `hello` command, waits for `board=esp32s3`, `project=Plastid`, and a `plastid-` firmware identifier, and only then marks the Phone online. If verification fails, it closes the port and leaves the app in simulation mode. When more than one previously authorized serial port is visible, the app **will not guess**, since HappyJarz or other ESP32 devices may share USB IDs; click **Connect USB** and select the verified Phone manually. Browsers cannot silently grant access to a new USB device: one initial permission click is required. Manual Disconnect pauses automatic reconnection until the user reconnects or toggles the Auto-connect control. The checkbox preference is browser-local and survives reloads.
 
 Close Arduino IDE's Serial Monitor before using Plastid because it can occupy the COM port. **No firmware change is needed** beyond the working Plastid keypad sketch.
+
+
+### Windows hardware milestone and live TFT workflow — 2026-12-27
+
+**Bench verified:** large Phone ESP32-S3 N16R8, 3×4 physical keypad, 2.4-inch ILI9341-compatible SPI TFT at **320×240 landscape**, display backlight, boot text, fast keypad reaction with **Serial Monitor closed**, and v0.6 JSON `hello` reply under Arduino Serial Monitor. The PC app was observed sending content to the physical TFT through **Sync TFT**; initial question marks were traced to an incorrect browser text-cleanup regex and fixed. The user subsequently requested automatic screen changes; app-side debounce + deduplicated USB page updates were committed. **Do not confuse a browser simulation click or “simulation checks complete” with a hardware diagnostic pass.**
+
+**Important distinction:** the physical screen displays concise **page title and four text lines** provided by the PC. It does **not** mirror the entire Canvas pixel-for-pixel. The Visual UI Editor now prepares `display.theme` messages for screen background/text/accent colors, high contrast and two bitmap text scales. These **require firmware v0.7 and are not yet physically verified**; the last confirmed running version was v0.6. Browser-only settings include CSS font family, app/panel styling, preview width and keypad button sizing.
+
+**Daily PC launch**, using PowerShell (do not run Git clone on an existing checkout):
+
+```powershell
+cd $HOME\Plastid
+git pull origin setup/makerphone-lab
+.\plastid\START_PLASTID_PC.bat
+```
+
+Keep the local server terminal open; browse to **http://127.0.0.1:8765/plastid_lab.html** in Edge and refresh with Ctrl+Shift+R after changes. If Edge says `ERR_CONNECTION_REFUSED`, start the local server; that error means the page could not reach the HTTP server, not that the TFT or ESP32 is necessarily broken. Close Arduino Serial Monitor before **Connect USB** so only one program owns the COM port. Check the USB status switches from **SIMULATION MODE/OFFLINE** to **PLASTID PHONE CONNECTED** before treating physical input or TFT tests as verified. If multiple serial devices are authorized, choose the correctly identified Phone manually—never guess based on COM number alone.
+
+**Physical wiring used:** keypad columns C1–C3 → GPIO4,5,6 and rows R1–R4 → GPIO7,8,9,10 (the GPIO labels on the ESP32 header are **not in a sequential physical order**). TFT: MOSI GPIO11, SCK GPIO12, MISO GPIO13, CS GPIO14, DC GPIO15, RESET GPIO16; VCC/GND and confirmed module LED backlight to appropriate 3.3V/GND. TFT touchscreen pins are not yet wired. See [TFT/keypad firmware README](firmware/Plastid_Keypad_TFT_Bench/README.md) for detailed pin descriptions and safe flashing.
+
+**Firmware flashing currently uses Arduino IDE**, not a Plastid app button. For the large N16R8 Phone choose ESP32S3 Dev Module, USB CDC On Boot **Enabled**, Flash Size **16MB**, PSRAM **OPI**, and confirm the real Phone port. Install Adafruit GFX Library and Adafruit ILI9341. Git pull **does not** flash the board. Arduino sketchbook/libraries should stay outside protected OneDrive locations if library installation is denied. A one-click verified firmware uploader (Arduino CLI / prebuilt binaries with board identity safeguards) is a **future task**, not yet available.
+
+**Outstanding hardware and software tests:** compile and upload v0.7 with the saved Arduino settings, test theme adjustments on the real display, reconfirm automatic page sync and multi-tap USB input, inspect PC/firmware failures separately. No cellular modem, Bluetooth audio, haptic feedback, battery/charging or SD card integration is confirmed.
