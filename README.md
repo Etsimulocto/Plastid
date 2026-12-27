@@ -2,7 +2,7 @@
 
 **Plastid** is a modular, repairable, accessibility-first communications system with three independent, cooperating devices: **Phone**, **Pod**, and **Base**. These are design and prototype plans, not claims of production readiness.
 
-> Updated 2026-10-28. Engineering rule: distinguish **verified**, **simulated**, **proposed**, and **not yet tested**.
+> Updated 2026-12-27. Engineering rule: distinguish **verified**, **simulated**, **proposed**, and **not yet tested**.
 
 ## The three devices
 
@@ -32,7 +32,7 @@ A **Google Maps Platform-powered custom online interface** is a candidate for th
 
 ## Hardware directions (not yet purchased or locked)
 
-- **Phone:** ESP32-S3 currently used only as an ESP32 development mule; cellular modem, SIM, display, keypad, charging and final controller selection pending. Phone-to-Pod Bluetooth hands-free audio path remains an engineering risk.
+- **Phone:** a large ESP32-S3 N16R8 development board is now bench-tested with a **real 3×4 matrix keypad** and **red 2.4-inch SPI 240×320 TFT operated as 320×240 landscape**. The board and TFT are a working *prototype*, not final phone hardware. Cellular modem, SIM, charging, enclosure and final controller decisions remain pending. Phone-to-Pod Bluetooth hands-free audio remains an engineering risk.
 - **Pod:** Investigating compact ESP32 boards, including experiments using **two ESP32-S3 Minis** for BLE notifications, button actions and reconnection. ESP32-S3 does *not* have Bluetooth Classic HFP; a two-S3 BLE test alone does not prove duplex voice. Compare original ESP32, ESP32-S31, ESP32-H4 and dedicated audio designs against actual firmware/audio support and availability before purchasing. Round custom enclosure, possibly flat-bottomed, with accessible buttons.
 - **Base:** Raspberry Pi **4** (especially used 2–4 GB) is a reasonable candidate; Pi Zero 2 W is constrained for modern browser maps, and Pi 5/Compute Module 5 is optional, not mandatory. Touchscreen, audio interface/amp/mic, dual protected chargers, power management and microSD/SSD are separate subsystems. Battery and solar are planned options, not wired or validated.
 
@@ -40,7 +40,15 @@ A **Google Maps Platform-powered custom online interface** is a candidate for th
 
 On the Pi development host: USB ESP32-S3 enumerated at `/dev/ttyACM0`, identified as **16 MB flash / 8 MB PSRAM**, and first firmware **v0.1.0** was built, flashed and answered a serial JSON `hello` handshake at 115200 baud. A preserved original flash image exists on the development Pi. The first firmware's project field carries a **legacy label** and is accepted only for compatibility; next deliberate firmware release should use `Plastid`. Do not reflash merely to rename it.
 
-**Not verified:** cellular modem registration, actual voice/SMS/data, physical UI display/keypad, Bluetooth call audio, maps on final hardware, charging, Base speakerphone, backup integrity, Phone hotspot routing, and dock operation.
+**Still not verified:** cellular modem registration, real calls/SMS/data, physical 5-way navigation switches, touchscreen input, Bluetooth call audio, maps on final hardware, charging, Base speakerphone, backup integrity, Phone hotspot routing, and dock operation.
+
+## Windows Phone bench milestone — 2026-12-27
+
+**Verified on the physical Windows-connected Phone board:** the 3×4 matrix keypad and ILI9341-compatible TFT display function together; the TFT backlight and 320×240 landscape graphics work; keypad responsiveness was eventually confirmed **fast with Arduino Serial Monitor closed**; firmware **`plastid-keypad-tft-bench-0.6`** responded to a Serial Monitor `hello` request with `board=esp32s3` and `project=Plastid`. In Plastid Lab, the physical display accepted **USB `Sync TFT`** page commands and displayed text after the browser-side character-encoding fix. The user reported the physical keypad working.
+
+**Implemented but not yet confirmed on physical hardware:** firmware **v0.7** adds runtime RGB565 theme colors, high-contrast mode and two built-in text scales. The Visual UI Editor publishes live theme changes to the browser's serial transport. Reflash the verified Phone only if adopting v0.7; until then, **v0.6 is the last explicitly verified firmware version**.
+
+**Limitations:** the current device-side screen is a compact text UI, not a pixel-perfect mirror of the browser canvas or all appearance controls. Browser Web Serial requires authorization and the correct Phone COM port; only one application may hold that port. The local HTTP server at 127.0.0.1:8765 must be running; `ERR_CONNECTION_REFUSED` is generally a stopped local server, not an ESP32 firmware issue. Arduino IDE is presently used for firmware flashing; a safer one-click CLI updater is *planned*, not delivered. Do not flash unrelated ESP32 devices such as HappyJarz.
 
 ## Software and docs
 
