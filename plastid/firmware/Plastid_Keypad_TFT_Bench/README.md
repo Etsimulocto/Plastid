@@ -58,3 +58,14 @@ The PC app now sends `{"op":"display.page","title":"HOME","line1":"...","line2":
 **Both sides must update.** Git pull downloads the changed PC app and `.ino` sketch, but the TFT won't understand the new commands until the updated sketch is compiled and uploaded to the **verified Phone ESP32-S3**. Open the serial-free Plastid Lab app in Edge after closing Arduino Serial Monitor. Only one program can use the COM port at once. The PC app's existing firmware verification continues to protect against connecting the wrong board.
 
 Known limits: app's custom canvas themes/pixel sprites are **not mirrored**; physical touch and nav switches are not wired; when no USB host is connected the TFT starts in the local key-test display. If screen synchronization does not appear, first verify PC USB says connected, then click **Sync TFT** and inspect Logs for USB messages. If keypad remains slower with Serial Monitor closed, that performance issue is still **not resolved/verified** by this change.
+
+
+## Live Visual UI Editor appearance sync (firmware 0.7)
+
+The connected PC app now sends two compact messages, only when their content changes:
+- `display.theme` with `bg` (TFT screen background), `fg` (screen text), `accent`, `scale` ("1" or "2"), and `contrast` ("0"/"1").
+- `display.page` with the current page title and four lines of text.
+
+The on-device firmware converts #RRGGBB to RGB565 and draws the UI in landscape. High contrast forces black background, white text, and yellow accent. The phone's font size is mapped to the Adafruit GFX bitmap font scale (1 below 18px, 2 at 18px+), **not** a true browser CSS font. Font-family selection, desktop app colors and panels, preview width and keypad button size remain PC-only. The screen is a physical text-layout view, **not** a pixel-for-pixel HTML Canvas mirror.
+
+**Update both layers:** Pull `setup/makerphone-lab`, verify and upload `Plastid_Keypad_TFT_Bench.ino` v0.7 to the verified Plastid Phone ESP32-S3 with **USB CDC On Boot: Enabled**, Flash Size 16MB, OPI PSRAM. Do not upload to HappyJarz. Close Serial Monitor, start Plastid PC app, reconnect USB, then adjust Screen background, Screen text color, Accent color, Phone preview text size, or High contrast in Visual UI Editor. Changes should appear on the TFT automatically after ~250ms debounce. `Sync TFT` remains a manual retry. Firmware and live USB behavior have not been verified on the user's hardware in this commit.
