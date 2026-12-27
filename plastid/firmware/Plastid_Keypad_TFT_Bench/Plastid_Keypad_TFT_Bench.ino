@@ -114,6 +114,16 @@ void paintDynamic() {
   display.print(history);
 }
 
+// Never let USB CDC serial output stall local keypad and display operation.
+// Serial may be absent or its transmit buffer full when no PC app is listening.
+// In that case, discard telemetry; the keypad still works offline.
+void emitIfReady(const char* message) {
+  if(!Serial) return;
+  const size_t length=strlen(message);
+  if(Serial.availableForWrite() < (int)length) return;
+  Serial.write((const uint8_t*)message,length);
+}
+
 void onPress(char key) {
   lastKey=key;
   if(historyLength>=22) {
@@ -123,24 +133,28 @@ void onPress(char key) {
   history[historyLength++]=key;
   history[historyLength]='\0';
   displayDirty=true;
-  Serial.printf("{\"type\":\"button\",\"control\":\"keypad\",\"key\":\"%c\",\"action\":\"press\"}\n",key);
+  char message[110];
+  snprintf(message,sizeof(message),"{\"type\":\"button\",\"control\":\"keypad\",\"key\":\"%c\",\"action\":\"press\"}\n",key);
+  emitIfReady(message);
 }
 
 void hello() {
-  Serial.println("{\"type\":\"hello\",\"board\":\"esp32s3\",\"fw\":\"plastid-keypad-tft-bench-0.3\",\"project\":\"Plastid\",\"protocol\":1}");
+  emitIfReady("{\"type\":\"hello\",\"board\":\"esp32s3\",\"fw\":\"plastid-keypad-tft-bench-0.4\",\"project\":\"Plastid\",\"protocol\":1}\n");
 }
 void status() {
-  Serial.printf("{\"type\":\"status\",\"component\":\"keypad\",\"state\":\"ready\",\"uptime_ms\":%lu}\n",(unsigned long)millis());
+  char message[124];
+  snprintf(message,sizeof(message),"{\"type\":\"status\",\"component\":\"keypad\",\"state\":\"ready\",\"uptime_ms\":%lu}\n",(unsigned long)millis());
+  emitIfReady(message);
 }
 void command(const char* s) {
   if(strstr(s,"\"hello\"")) hello();
   else if(strstr(s,"\"display.test\"")) {
     paint();
-    Serial.println("{\"type\":\"diag\",\"component\":\"display\",\"state\":\"pass\",\"detail\":\"test pattern command submitted to display (not optical verification)\"}");
+    emitIfReady("{\"type\":\"diag\",\"component\":\"display\",\"state\":\"pass\",\"detail\":\"test pattern command submitted to display (not optical verification)\"}\n");
   }else if(strstr(s,"\"keypad.scan\"")||strstr(s,"\"diag.run\"")) {
-    Serial.println("{\"type\":\"diag\",\"component\":\"keypad\",\"state\":\"pass\",\"detail\":\"scanner running; keypresses must be tested physically\"}");
+    emitIfReady("{\"type\":\"diag\",\"component\":\"keypad\",\"state\":\"pass\",\"detail\":\"scanner running; keypresses must be tested physically\"}\n");
   }else if(strstr(s,"\"status\"")) status();
-  else Serial.println("{\"type\":\"error\",\"code\":\"unsupported\"}");
+  else emitIfReady("{\"type\":\"error\",\"code\":\"unsupported\"}\n");
 }
 void readHost() {
   while(Serial.available()) {
