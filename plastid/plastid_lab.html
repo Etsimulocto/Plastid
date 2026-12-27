@@ -128,15 +128,37 @@ async function openPlastidPort(port,automatic=false){
  try{
   state.port=port;state.rxBuffer='';state.usb=false;
   await port.open({baudRate:115200});
+  // Arduino Serial Monitor asserts DTR. ESP32-S3 USB CDC uses that signal
+  // to know a host is listening. Web Serial does not necessarily do so.
+  // Do not toggle RTS: it may reset or put some ESP32 boards in boot mode.
+  try{
+   await port.setSignals({dataTerminalReady:true});
+  }catch(error){
+   log('WARN','USB','could not assert DTR: '+error.message);
+  }
   state.writer=port.writable.getWriter();
   const valid=new Promise(resolve=>{
    state.identityResolve=resolve;
-   identityTimer=setTimeout(()=>{clearIdentity();resolve(false)},5500);
+   identityTimer=setTimeout(()=>{clearIdentity();resolve(false)},9500);
   });
   readSerial();
-  // Request identity only; the scanner firmware responds with a Plastid hello.
-  await state.writer.write(new TextEncoder().encode(JSON.stringify({op:'hello',app:'Plastid Lab',version:'0.1.0'})+'\n'));
+  // The Phone may reset on COM open and spend time initializing its TFT.
+  // Re-request identity at intervals until verified or timeout. Never infer
+  // identity from ROM boot messages alone.
+  const helloPayload=new TextEncoder().encode(JSON.stringify({op:'hello',app:'Plastid Lab',version:'0.1.0'})+'\n');
+  let stopped=false;
+  const pollHello=async()=>{
+   for(let i=0;i<5&&!stopped&&state.identityResolve;i++){
+    try{await state.writer.write(helloPayload)}catch(error){
+     log('WARN','USB','identity request failed: '+error.message);break;
+    }
+    if(state.identityResolve)await new Promise(resolve=>setTimeout(resolve,1400));
+   }
+  };
+  const requestTask=pollHello();
   const accepted=await valid;
+  stopped=true;
+  await requestTask;
   if(!accepted){
    log('WARN','USB',automatic?'Auto-connect skipped: port did not identify as Plastid Phone':'Selected port did not identify as Plastid Phone');
    await disconnectUsb(false);
