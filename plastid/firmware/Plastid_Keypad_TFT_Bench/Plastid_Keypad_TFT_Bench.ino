@@ -68,6 +68,12 @@ static bool remotePage=false;
 static char pageTitle[28]="HOME";
 static char pageLines[4][44]={{0}};
 static char remoteDial[36]="";
+// Runtime theme colors use RGB565, matching Adafruit ILI9341 pixels.
+static uint16_t themeBg=ILI9341_NAVY;
+static uint16_t themeFg=ILI9341_WHITE;
+static uint16_t themeAccent=ILI9341_CYAN;
+static uint8_t themeScale=1;
+static bool themeHighContrast=false;
 
 // JSON string fields are intentionally limited to printable ASCII for this
 // small bench protocol. The PC normalizes Unicode before sending.
@@ -93,30 +99,59 @@ bool readTextField(const char* src,const char* key,char* dest,size_t cap){
   dest[n]='\0';
   return true;
 }
+uint16_t parseRgb565(const char* rgb,uint16_t fallback){
+  if(strlen(rgb)!=7||rgb[0]!='#')return fallback;
+  uint32_t value=0;
+  for(uint8_t i=1;i<7;i++){
+    const char c=rgb[i];
+    const uint8_t digit=(c>='0'&&c<='9')?c-'0':((c|32)>='a'&&(c|32)<='f')?(c|32)-'a'+10:255;
+    if(digit>15)return fallback;
+    value=(value<<4)|digit;
+  }
+  return display.color565((value>>16)&255,(value>>8)&255,value&255);
+}
+void themeContent(const char* data){
+  char value[16];
+  if(readTextField(data,"bg",value,sizeof(value)))themeBg=parseRgb565(value,themeBg);
+  if(readTextField(data,"fg",value,sizeof(value)))themeFg=parseRgb565(value,themeFg);
+  if(readTextField(data,"accent",value,sizeof(value)))themeAccent=parseRgb565(value,themeAccent);
+  if(readTextField(data,"scale",value,sizeof(value))){
+    const int n=atoi(value);
+    if(n>=1&&n<=2)themeScale=(uint8_t)n;
+  }
+  if(readTextField(data,"contrast",value,sizeof(value)))themeHighContrast=(value[0]=='1');
+  if(themeHighContrast){
+    themeBg=ILI9341_BLACK;
+    themeFg=ILI9341_WHITE;
+    themeAccent=ILI9341_YELLOW;
+  }
+  if(remotePage)paintRemote();
+}
 void paintRemote(){
-  display.fillScreen(ILI9341_NAVY);
-  display.fillRect(0,0,320,32,ILI9341_DARKCYAN);
+  display.fillScreen(themeBg);
+  display.fillRect(0,0,320,32,themeAccent);
   display.setTextWrap(false);
-  display.setTextColor(ILI9341_WHITE);
+  display.setTextColor(themeFg);
   display.setTextSize(2);
   display.setCursor(12,8);
   display.print("PLASTID");
   display.setTextSize(1);
   display.setCursor(204,13);
   display.print("USB / LIVE");
-  display.drawFastHLine(9,48,302,ILI9341_CYAN);
-  display.setTextColor(ILI9341_YELLOW);
+  display.drawFastHLine(9,48,302,themeAccent);
+  display.setTextColor(themeFg);
   display.setTextSize(2);
   display.setCursor(11,58);
   display.print(pageTitle);
-  display.setTextColor(ILI9341_WHITE);
-  display.setTextSize(1);
+  display.setTextSize(themeScale);
+  const uint8_t maxChars=(themeScale==2)?26:43;
   for(uint8_t i=0;i<4;i++){
-    display.setCursor(12,98+i*25);
-    display.print(pageLines[i]);
+    display.setCursor(12,98+i*27);
+    for(uint8_t j=0;j<maxChars&&pageLines[i][j];j++)display.print(pageLines[i][j]);
   }
-  display.drawFastHLine(9,217,302,ILI9341_DARKCYAN);
-  display.setTextColor(ILI9341_GREEN);
+  display.drawFastHLine(9,217,302,themeAccent);
+  display.setTextColor(themeFg);
+  display.setTextSize(1);
   display.setCursor(12,227);
   display.print("320x240 LANDSCAPE");
 }
@@ -234,7 +269,7 @@ void onPress(char key) {
 }
 
 void hello() {
-  emitIfReady("{\"type\":\"hello\",\"board\":\"esp32s3\",\"fw\":\"plastid-keypad-tft-bench-0.6\",\"project\":\"Plastid\",\"protocol\":1}\n");
+  emitIfReady("{\"type\":\"hello\",\"board\":\"esp32s3\",\"fw\":\"plastid-keypad-tft-bench-0.7\",\"project\":\"Plastid\",\"protocol\":1}\n");
 }
 void status() {
   char message[124];
@@ -243,7 +278,10 @@ void status() {
 }
 void command(const char* s) {
   if(strstr(s,"\"hello\"")) hello();
-  else if(strstr(s,"\"display.page\"")) {
+  else if(strstr(s,"\"display.theme\"")) {
+    themeContent(s);
+    emitIfReady("{\"type\":\"display\",\"component\":\"theme\",\"state\":\"updated\"}\n");
+  }else if(strstr(s,"\"display.page\"")) {
     remoteContent(s);
     emitIfReady("{\"type\":\"display\",\"component\":\"display\",\"state\":\"updated\"}\n");
   }else if(strstr(s,"\"display.test\"")) {
