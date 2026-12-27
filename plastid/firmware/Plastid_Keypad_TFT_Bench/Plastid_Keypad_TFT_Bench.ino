@@ -184,11 +184,36 @@ void paintDynamic() {
 // Never let USB CDC serial output stall local keypad and display operation.
 // Serial may be absent or its transmit buffer full when no PC app is listening.
 // In that case, discard telemetry; the keypad still works offline.
+// Small non-blocking serial queue. A complete hello JSON line is longer than
+// one USB CDC TX packet; requiring one packet of free space dropped it forever.
+// Keep the UI/keypad fast even if no PC has opened the serial port.
+static constexpr size_t TX_CAPACITY=768;
+static char txQueue[TX_CAPACITY];
+static size_t txHead=0,txTail=0,txCount=0;
+void drainTx(){
+  if(!Serial){txHead=txTail=txCount=0;return;}
+  int room=Serial.availableForWrite();
+  while(room>0 && txCount){
+    const size_t contiguous=TX_CAPACITY-txTail;
+    size_t n=min((size_t)room,min(contiguous,txCount));
+    size_t written=Serial.write((const uint8_t*)&txQueue[txTail],n);
+    if(!written)break;
+    txTail=(txTail+written)%TX_CAPACITY;
+    txCount-=written;
+    room-=(int)written;
+  }
+}
 void emitIfReady(const char* message) {
   if(!Serial) return;
+  drainTx();
   const size_t length=strlen(message);
-  if(Serial.availableForWrite() < (int)length) return;
-  Serial.write((const uint8_t*)message,length);
+  if(length>TX_CAPACITY-txCount)return; // Drop entire event, never partial JSON.
+  for(size_t i=0;i<length;i++){
+    txQueue[txHead]=message[i];
+    txHead=(txHead+1)%TX_CAPACITY;
+  }
+  txCount+=length;
+  drainTx();
 }
 
 void onPress(char key) {
@@ -209,7 +234,7 @@ void onPress(char key) {
 }
 
 void hello() {
-  emitIfReady("{\"type\":\"hello\",\"board\":\"esp32s3\",\"fw\":\"plastid-keypad-tft-bench-0.5\",\"project\":\"Plastid\",\"protocol\":1}\n");
+  emitIfReady("{\"type\":\"hello\",\"board\":\"esp32s3\",\"fw\":\"plastid-keypad-tft-bench-0.6\",\"project\":\"Plastid\",\"protocol\":1}\n");
 }
 void status() {
   char message[124];
@@ -274,6 +299,7 @@ void setup() {
   status();
 }
 void loop() {
+  drainTx();
   readHost();
   const uint32_t now=millis();
   if((int32_t)(now-nextScan)>=0){nextScan=now+5;scanKeypad();}
