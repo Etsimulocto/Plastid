@@ -64,6 +64,73 @@ static char history[23]="";
 static uint8_t historyLength=0;
 static char lastKey='-';
 static bool displayDirty=false;
+static bool remotePage=false;
+static char pageTitle[28]="HOME";
+static char pageLines[4][44]={{0}};
+static char remoteDial[36]="";
+
+// JSON string fields are intentionally limited to printable ASCII for this
+// small bench protocol. The PC normalizes Unicode before sending.
+bool readTextField(const char* src,const char* key,char* dest,size_t cap){
+  char token[32];
+  snprintf(token,sizeof(token),"\\\"%s\\\"",key);
+  const char* p=strstr(src,token);
+  if(!p) return false;
+  p+=strlen(token);
+  while(*p==' '||*p=='\\t')++p;
+  if(*p++!=':')return false;
+  while(*p==' '||*p=='\\t')++p;
+  if(*p++!='"')return false;
+  size_t n=0;
+  while(*p && *p!='"'){
+    char c=*p++;
+    if(c=='\\\\' && *p){
+      c=*p++;
+      if(c=='n'||c=='r'||c=='t')c=' ';
+    }
+    if(c>=32 && c<=126 && n+1<cap)dest[n++]=c;
+  }
+  dest[n]='\\0';
+  return true;
+}
+void paintRemote(){
+  display.fillScreen(ILI9341_NAVY);
+  display.fillRect(0,0,320,32,ILI9341_DARKCYAN);
+  display.setTextWrap(false);
+  display.setTextColor(ILI9341_WHITE);
+  display.setTextSize(2);
+  display.setCursor(12,8);
+  display.print("PLASTID");
+  display.setTextSize(1);
+  display.setCursor(204,13);
+  display.print("USB / LIVE");
+  display.drawFastHLine(9,48,302,ILI9341_CYAN);
+  display.setTextColor(ILI9341_YELLOW);
+  display.setTextSize(2);
+  display.setCursor(11,58);
+  display.print(pageTitle);
+  display.setTextColor(ILI9341_WHITE);
+  display.setTextSize(1);
+  for(uint8_t i=0;i<4;i++){
+    display.setCursor(12,98+i*25);
+    display.print(pageLines[i]);
+  }
+  display.drawFastHLine(9,217,302,ILI9341_DARKCYAN);
+  display.setTextColor(ILI9341_GREEN);
+  display.setCursor(12,227);
+  display.print("320x240 LANDSCAPE");
+}
+void remoteContent(const char* data){
+  readTextField(data,"title",pageTitle,sizeof(pageTitle));
+  for(uint8_t i=0;i<4;i++){
+    char field[8];
+    snprintf(field,sizeof(field),"line%d",(int)i+1);
+    pageLines[i][0]='\\0';
+    readTextField(data,field,pageLines[i],sizeof(pageLines[i]));
+  }
+  remotePage=true;
+  paintRemote();
+}
 
 void paint() {
   // These graphics are local demo content, not yet a remote PC screen mirror.
@@ -132,14 +199,17 @@ void onPress(char key) {
   }
   history[historyLength++]=key;
   history[historyLength]='\0';
-  displayDirty=true;
+  displayDirty=!remotePage;
+  // On the remotely controlled page, keypresses go to the host, which decides
+  // which screen to show. The local TFT remains usable when USB is closed.
+  if(remotePage && !Serial){remotePage=false;paint();}
   char message[110];
   snprintf(message,sizeof(message),"{\"type\":\"button\",\"control\":\"keypad\",\"key\":\"%c\",\"action\":\"press\"}\n",key);
   emitIfReady(message);
 }
 
 void hello() {
-  emitIfReady("{\"type\":\"hello\",\"board\":\"esp32s3\",\"fw\":\"plastid-keypad-tft-bench-0.4\",\"project\":\"Plastid\",\"protocol\":1}\n");
+  emitIfReady("{\"type\":\"hello\",\"board\":\"esp32s3\",\"fw\":\"plastid-keypad-tft-bench-0.5\",\"project\":\"Plastid\",\"protocol\":1}\n");
 }
 void status() {
   char message[124];
@@ -148,7 +218,10 @@ void status() {
 }
 void command(const char* s) {
   if(strstr(s,"\"hello\"")) hello();
-  else if(strstr(s,"\"display.test\"")) {
+  else if(strstr(s,"\\\"display.page\\\"")) {
+    remoteContent(s);
+    emitIfReady("{\\\"type\\\":\\\"display\\\",\\\"component\\\":\\\"display\\\",\\\"state\\\":\\\"updated\\\"}\\n");
+  }else if(strstr(s,"\\\"display.test\\\"")) {
     paint();
     emitIfReady("{\"type\":\"diag\",\"component\":\"display\",\"state\":\"pass\",\"detail\":\"test pattern command submitted to display (not optical verification)\"}\n");
   }else if(strstr(s,"\"keypad.scan\"")||strstr(s,"\"diag.run\"")) {
