@@ -7,7 +7,7 @@ const safe=(x)=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt
 const css=document.createElement('style');css.id='plastid-ui-editor-style';document.head.appendChild(css);
 const editor=document.createElement('section');editor.id='plastid-editor';editor.className='panel';editor.setAttribute('aria-label','Plastid appearance editor');
 editor.innerHTML=`<div class="panel-head"><h2>Visual UI editor</h2><span class="tag">LIVE PREVIEW · LOCAL</span></div>
-<div class="plastid-editor-inner"><p class="muted">Designed for comfortable landscape reading. Changes apply immediately and stay in this browser. Physical TFT layout will need separate device firmware later.</p>
+<div class="plastid-editor-inner"><p class="muted">Designed for comfortable landscape reading. Changes preview immediately. Screen text size, screen colors, accent and high contrast also sync to the physical TFT when USB is connected (requires TFT firmware v0.7). App font family, phone preview width, keypad height and panel colors remain PC-only.</p>
 <div class="plastid-edit-grid">
 <label>Font family<select data-p="font"><option value="system-ui">System / clear</option><option value="Arial, sans-serif">Arial</option><option value="Verdana, sans-serif">Verdana</option><option value="Tahoma, sans-serif">Tahoma</option><option value="Georgia, serif">Georgia</option><option value="monospace">Monospace</option></select></label>
 <label>App text size <output data-o="size"></output><input data-p="size" type="range" min="14" max="32" step="1"></label>
@@ -36,6 +36,8 @@ function apply(){
  const c=cfg;document.body.classList.add('plastid-wide');
  css.textContent=`:root{--bg:${c.bg};--panel:${c.panel};--text:${c.text};--muted:${c.muted};--cyan:${c.accent};--plastid-phone-width:${c.phoneWidth}px}body{background:${c.bg}!important;color:${c.text}!important;font-family:${c.font}!important;font-size:${c.size}px!important}.shell{max-width:1900px}.panel{background:${c.panel}!important}.phone{max-width: min(100%, ${c.phoneWidth}px)!important}.btn,.tab,.input,.select{font-size:max(16px,1em)!important;min-height:44px}.key{min-height:${c.keySize}px!important}.key b{font-size:clamp(20px,${c.size+5}px,38px)!important}.key small{font-size:clamp(12px,${c.size-3}px,22px)!important}.panel-head h2,.card h3{font-size:1em!important}.muted,.small,.pill,.notice,.sim-help,.screen-meta,.tag,.status{font-size:.84em!important}.tabpage{line-height:1.6} .logbox{font-size: max(13px,.75em)}${c.highContrast?'body{background:#000!important}.panel,.card{background:#000!important;border-color:#fff!important}.muted{color:#fff!important}.btn,.key{border:2px solid white!important}':''}`;
  window.plastidScreenTheme={fontSize:c.screenFont,color:c.screenColor,bg:c.screenBg};
+ window.plastidLiveTheme={screenFont:c.screenFont,screenColor:c.screenColor,screenBg:c.screenBg,accent:c.accent,highContrast:c.highContrast};
+ window.dispatchEvent(new Event('plastid-theme-change'));
  if(typeof window.drawScreen==='function')window.drawScreen();
 }
 function refresh(){editor.querySelectorAll('[data-p]').forEach(el=>{let k=el.dataset.p;el.type==='checkbox'?el.checked=!!cfg[k]:el.value=cfg[k]});editor.querySelectorAll('[data-o]').forEach(el=>{const k=el.dataset.o;el.textContent=cfg[k]+(k==='phoneWidth'||k==='keySize'||k==='size'||k==='screenFont'?' px':'')});apply()}
