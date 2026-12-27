@@ -76,9 +76,9 @@ function syncPhysicalScreen(){
  }
 }
 function schedulePhysicalScreen(){
- if(!state.usb)return;
- clearTimeout(physicalScreenTimer);
- physicalScreenTimer=setTimeout(syncPhysicalScreen,180);
+ // Reenable automatic sync only after the USB reader is proven stable.
+ // Explicit "Sync TFT" is still available, and the keypad UI stays live.
+ return;
 }
 function drawScreen(){schedulePhysicalScreen();const c=$('#lcd'),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);ctx.fillStyle='#071724';ctx.fillRect(0,0,w,h);ctx.fillStyle='#12364b';ctx.fillRect(0,0,w,22);ctx.fillStyle='#e6f6ff';ctx.font='bold 11px monospace';ctx.fillText('10:24',8,15);ctx.fillText('▮▮▮  ▰',w-74,15);ctx.strokeStyle='#49d5ce';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,23);ctx.lineTo(w,23);ctx.stroke();ctx.fillStyle='#91a9b5';ctx.font='9px monospace';ctx.fillText('PLASTID  ·  '+state.page.toUpperCase(),8,37);
 const app=state.page;if(window.plastidScreenEditor?.draw(ctx,w,h,app))return;if(app==='Home'){ctx.fillStyle='#daf6fa';ctx.font='bold 17px sans-serif';ctx.fillText('Hello, Architect',8,69);ctx.fillStyle='#91a9b5';ctx.font='10px sans-serif';ctx.fillText('Choose an app',8,88);let labels=['Phone','Contacts','Messages','Diagnostics','Gallery','Settings'];let cols=w>=300?3:2,cellW=(w-20)/cols,cellH=Math.min(55,(h-115)/Math.ceil(labels.length/cols));labels.forEach((a,i)=>{let x=8+(i%cols)*cellW,y=103+Math.floor(i/cols)*cellH;ctx.fillStyle=i===state.selected?'#167779':'#153345';ctx.fillRect(x,y,cellW-5,cellH-5);ctx.strokeStyle=i===state.selected?'#7df2e8':'#2d5263';ctx.strokeRect(x+.5,y+.5,cellW-6,cellH-6);ctx.fillStyle='#eafcff';ctx.font='11px sans-serif';ctx.fillText(a,x+8,y+20);ctx.fillStyle='#62d7d1';ctx.font='8px monospace';ctx.fillText(['☎','◉','✉','▦','▧','⚙'][i],x+8,y+cellH-14)})}else{ctx.fillStyle='#d9f4f7';ctx.font='bold 16px sans-serif';ctx.fillText(app,8,68);ctx.fillStyle='#adc3cc';ctx.font='10px sans-serif';let lines=[];if(app==='Phone'){lines=['Enter digits on the keypad','Press green to simulate call','No modem connected']}else if(app==='Contacts'){lines=state.contacts.slice(0,4).map(x=>x.name+'  '+x.number);if(!lines.length)lines=['No contacts yet']}else if(app==='Messages'){lines=state.messages.slice(-4).map(x=>x.to+': '+x.text.slice(0,24));if(!lines.length)lines=['No local test messages']}else if(app==='Diagnostics'){lines=['ESP32: '+(state.usb?'USB connected':'offline'),'Modem: not connected','Run checks in Diagnostics tab']}else if(app==='Gallery'){lines=['SD card: not connected','Image library awaits hardware']}else if(app==='Settings'){lines=[w+' x '+h+' pixels','Display: configured preview','USB: 115200 baud']};lines.forEach((l,i)=>ctx.fillText(l,8,91+i*17));ctx.fillStyle='#49d5ce';ctx.fillRect(8,h-22,w-16,1);ctx.fillStyle='#91a9b5';ctx.font='9px sans-serif';ctx.fillText('◂ Back          OK Select',8,h-8)}ctx.fillStyle='#63d5ce';ctx.fillRect(0,h-3,w,3)}
@@ -173,7 +173,38 @@ async function tryAutoConnect(){
   }
  }catch(e){log('WARN','USB','auto-connect check failed: '+e.message);}
 }
-async function readSerial(){try{while(state.port&&state.port.readable){state.reader=state.port.readable.getReader();try{while(true){let r=await state.reader.read();if(r.done)break;if(r.value){state.rxBuffer+=new TextDecoder().decode(r.value);let lines=state.rxBuffer.split(/\r?\n/);state.rxBuffer=lines.pop();lines.forEach(handleLine)}}}finally{state.reader.releaseLock();state.reader=null}}}catch(e){log('ERROR','USB','read error: '+e.message)}finally{if(state.usb)disconnectUsb(false)}}
+async function readSerial(){
+ // A closed stream must never start another reader in a tight loop.
+ // That can starve the browser's event loop and make the whole page hang.
+ try{
+  if(!state.port?.readable)return;
+  state.reader=state.port.readable.getReader();
+  const decoder=new TextDecoder();
+  while(state.port&&state.reader){
+   const result=await state.reader.read();
+   if(result.done)break;
+   if(!result.value)continue;
+   state.rxBuffer+=decoder.decode(result.value,{stream:true});
+   if(state.rxBuffer.length>8192){
+    log('WARN','USB','received an oversized serial line; discarding');
+    state.rxBuffer='';
+    continue;
+   }
+   const lines=state.rxBuffer.split(/\\r?\\n/);
+   state.rxBuffer=lines.pop();
+   for(const line of lines)handleLine(line);
+  }
+ }catch(e){
+  if(e.name!=='NetworkError'&&e.name!=='AbortError')
+   log('ERROR','USB','read error: '+e.message);
+ }finally{
+  if(state.reader){
+   try{state.reader.releaseLock()}catch(_){}
+   state.reader=null;
+  }
+  if(state.port)void disconnectUsb(false);
+ }
+}
 function handleLine(line){if(!line.trim())return;$('#serialBox').innerHTML+='<div>'+esc(now()+' ← '+line)+'</div>';$('#serialBox').scrollTop=$('#serialBox').scrollHeight;let o;try{o=JSON.parse(line)}catch(e){log('INFO','USB←','raw: '+line);return}log('INFO','USB←',o.type||'data',line);if(state.identityResolve){
  if(isPlastidHello(o)){const done=state.identityResolve;clearIdentity();done(true);}
  else if(o.type==='hello'){const done=state.identityResolve;clearIdentity();done(false);}
