@@ -8,7 +8,7 @@
 @media(max-width:850px){.layout{grid-template-columns:1fr}.phone{max-width:340px}.top{align-items:flex-start;flex-direction:column}.grid3{grid-template-columns:repeat(2,1fr)}}@media(max-width:480px){.shell{padding:10px}.grid2,.grid3{grid-template-columns:1fr}.controls{gap:2px}.stick{width:66px;height:66px}.logline{grid-template-columns:55px 42px 1fr}.phone{padding:10px}}
 </style></head>
 <body><div class="shell">
-<header class="top"><div class="brand"><div class="mark">PL</div><div><h1>PLASTID LAB</h1><small>PHONE SIMULATOR · PI / PC USB BENCH</small></div></div><div class="top-actions"><span class="pill"><i class="dot" id="usbDot"></i><span id="usbStatus">SIMULATION MODE</span></span><button class="btn" id="connectBtn">Connect USB</button><button class="btn" id="disconnectBtn" disabled>Disconnect</button><button class="btn" id="exportBtn">Export logs</button></div></header>
+<header class="top"><div class="brand"><div class="mark">PL</div><div><h1>PLASTID LAB</h1><small>PHONE SIMULATOR · PI / PC USB BENCH</small></div></div><div class="top-actions"><span class="pill"><i class="dot" id="usbDot"></i><span id="usbStatus">SIMULATION MODE</span></span><button class="btn" id="connectBtn">Connect USB</button><label class="pill" title="Reconnect only to a previously permitted USB serial port after verifying Plastid firmware"><input type="checkbox" id="autoConnect" checked> Auto-connect Phone</label><button class="btn" id="disconnectBtn" disabled>Disconnect</button><button class="btn" id="exportBtn">Export logs</button></div></header>
 <div class="layout">
 <section class="panel"><div class="panel-head"><h2>Phone face</h2><span class="tag">2.4″ TFT · PIXEL PREVIEW</span></div><div class="phone-wrap"><div class="phone"><div class="speaker"></div><div class="display-bezel"><canvas id="lcd" class="screen" width="320" height="240" aria-label="320 by 240 phone display preview"></canvas></div><div class="screen-meta"><span id="resLabel">320 × 240 · landscape</span><span>2.4″ target</span></div>
 <div class="controls"><div><div class="stick" aria-label="Left 5-way control"><span></span><button data-stick="L" data-dir="up" style="grid-area:1/2">▲</button><span></span><button data-stick="L" data-dir="left" style="grid-area:2/1">◀</button><button class="center" data-stick="L" data-dir="select" style="grid-area:2/2">OK</button><button data-stick="L" data-dir="right" style="grid-area:2/3">▶</button><span></span><button data-stick="L" data-dir="down" style="grid-area:3/2">▼</button><span></span></div><div class="stick-label">LEFT · SCREENS / VOLUME / CALL</div></div><div class="phone-actions"><button class="round call" title="Call / answer" onclick="phoneAction('call')">☎</button><button class="round end" title="End / back" onclick="phoneAction('end')">■</button></div><div><div class="stick" aria-label="Right 5-way control"><span></span><button data-stick="R" data-dir="up" style="grid-area:1/2">▲</button><span></span><button data-stick="R" data-dir="left" style="grid-area:2/1">◀</button><button class="center" data-stick="R" data-dir="select" style="grid-area:2/2">OK</button><button data-stick="R" data-dir="right" style="grid-area:2/3">▶</button><span></span><button data-stick="R" data-dir="down" style="grid-area:3/2">▼</button><span></span></div><div class="stick-label">RIGHT · MENU / OK</div></div></div>
@@ -37,6 +37,7 @@
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const PHONE_KEYS=[['1',''],['2','ABC'],['3','DEF'],['4','GHI'],['5','JKL'],['6','MNO'],['7','PQRS'],['8','TUV'],['9','WXYZ'],['*',''],['0','+'],['#','']];
 const APPS=['Phone','Contacts','Messages','Diagnostics','Gallery','Settings'];
+let autoUsbBusy=false,manualUsbDisconnect=false,identityTimer=null;
 let state={page:'Home',selected:0,diag:{},logs:[],contacts:[{name:'Sample contact',number:'555-0100'}],calls:[],messages:[],usb:false,port:null,reader:null,writer:null,rxBuffer:'',screen:{w:320,h:240},activeFilter:'all'};
 let appStore;try{const prior=localStorage.getItem('plastid-lab')||localStorage.getItem('makerphone-lab');appStore=JSON.parse(prior||'{}');if(prior&&!localStorage.getItem('plastid-lab'))localStorage.setItem('plastid-lab',prior)}catch(e){appStore={}}
 state.contacts=appStore.contacts||state.contacts;state.calls=appStore.calls||[];state.messages=appStore.messages||[];state.logs=appStore.logs||[];
@@ -68,18 +69,97 @@ function renderLogs(){let box=$('#logBox');if(!box)return;let f=$('#logFilter')?
 function clearLogs(){state.logs=[];persist();renderLogs();log('INFO','SYSTEM','log cleared')}
 function sendObj(o,display=true){if(display)log('INFO','USB→',JSON.stringify(o));if(!state.writer){if(display)log('WARN','USB','not connected; command kept in local log');return false}try{state.writer.write(new TextEncoder().encode(JSON.stringify(o)+'\n'));return true}catch(e){log('ERROR','USB','write failed: '+e.message);return false}}
 function sendCommand(op){if(op==='hello')sendObj({op:'hello',app:'Plastid Lab',version:'0.1.0'});else sendObj({op:op,id:'pl-'+Date.now()})}
-async function connectUsb(){if(!('serial' in navigator)){toast('Web Serial unavailable. Try Chromium / Edge on localhost.');log('ERROR','USB','Web Serial API unavailable in this browser');return}try{state.port=await navigator.serial.requestPort();await state.port.open({baudRate:115200});state.writer=state.port.writable.getWriter();state.usb=true;$('#usbStatus').textContent='ESP32 CONNECTED · 115200';$('#usbDot').className='dot ok';$('#metricUsb').textContent='ONLINE';$('#metricUsbDot').className='dot ok';$('#metricUsbText').textContent='serial link ready';$('#connectBtn').disabled=true;$('#disconnectBtn').disabled=false;log('OK','USB','serial connected at 115200 baud');sendCommand('hello');readSerial()}catch(e){log('ERROR','USB','connect failed: '+e.message);toast('USB connect failed')}}
+function setUsbOnline(){
+ state.usb=true;
+ $('#usbStatus').textContent='PLASTID PHONE CONNECTED · 115200';
+ $('#usbDot').className='dot ok';
+ $('#metricUsb').textContent='ONLINE';
+ $('#metricUsbDot').className='dot ok';
+ $('#metricUsbText').textContent='verified Plastid keypad firmware';
+ $('#connectBtn').disabled=true;
+ $('#disconnectBtn').disabled=false;
+ log('OK','USB','verified Plastid Phone connected at 115200 baud');
+ toast('Plastid Phone connected');
+}
+function isPlastidHello(o){
+ return o&&o.type==='hello'&&o.board==='esp32s3'&&o.project==='Plastid'&&
+   typeof o.fw==='string'&&o.fw.startsWith('plastid-');
+}
+function clearIdentity(){
+ if(identityTimer!==null){clearTimeout(identityTimer);identityTimer=null;}
+ state.identityResolve=null;
+}
+async function openPlastidPort(port,automatic=false){
+ if(autoUsbBusy||state.port)return false;
+ autoUsbBusy=true;
+ try{
+  state.port=port;state.rxBuffer='';state.usb=false;
+  await port.open({baudRate:115200});
+  state.writer=port.writable.getWriter();
+  const valid=new Promise(resolve=>{
+   state.identityResolve=resolve;
+   identityTimer=setTimeout(()=>{clearIdentity();resolve(false)},5500);
+  });
+  readSerial();
+  // Request identity only; the scanner firmware responds with a Plastid hello.
+  await state.writer.write(new TextEncoder().encode(JSON.stringify({op:'hello',app:'Plastid Lab',version:'0.1.0'})+'\\n'));
+  const accepted=await valid;
+  if(!accepted){
+   log('WARN','USB',automatic?'Auto-connect skipped: port did not identify as Plastid Phone':'Selected port did not identify as Plastid Phone');
+   await disconnectUsb(false);
+   if(!automatic)toast('Not a verified Plastid Phone port');
+   return false;
+  }
+  setUsbOnline();
+  return true;
+ }catch(e){
+  log(automatic?'WARN':'ERROR','USB',(automatic?'Auto-connect unavailable: ':'Connection failed: ')+e.message);
+  await disconnectUsb(false);
+  if(!automatic)toast('USB connection failed · see Logs');
+  return false;
+ }finally{clearIdentity();autoUsbBusy=false;}
+}
+async function connectUsb(){
+ if(!('serial' in navigator)){toast('Web Serial requires Edge or Chrome on localhost');return;}
+ manualUsbDisconnect=false;
+ try{
+  const port=await navigator.serial.requestPort();
+  await openPlastidPort(port,false);
+ }catch(e){if(e.name!=='NotFoundError')log('ERROR','USB','port selection: '+e.message);}
+}
+async function tryAutoConnect(){
+ if(!$('#autoConnect')?.checked||manualUsbDisconnect||autoUsbBusy||state.port||!('serial' in navigator))return;
+ try{
+  const ports=await navigator.serial.getPorts();
+  if(ports.length===1){
+   log('INFO','USB','one previously authorized port detected; checking Plastid firmware');
+   await openPlastidPort(ports[0],true);
+  }else if(ports.length>1){
+   // Cannot safely tell identical Espressif VID/PIDs apart without opening them.
+   log('WARN','USB','multiple authorized serial devices; choose the Phone manually to avoid HappyJarz');
+  }
+ }catch(e){log('WARN','USB','auto-connect check failed: '+e.message);}
+}
 async function readSerial(){try{while(state.port&&state.port.readable){state.reader=state.port.readable.getReader();try{while(true){let r=await state.reader.read();if(r.done)break;if(r.value){state.rxBuffer+=new TextDecoder().decode(r.value);let lines=state.rxBuffer.split(/\r?\n/);state.rxBuffer=lines.pop();lines.forEach(handleLine)}}}finally{state.reader.releaseLock();state.reader=null}}}catch(e){log('ERROR','USB','read error: '+e.message)}finally{if(state.usb)disconnectUsb(false)}}
-function handleLine(line){if(!line.trim())return;$('#serialBox').innerHTML+='<div>'+esc(now()+' ← '+line)+'</div>';$('#serialBox').scrollTop=$('#serialBox').scrollHeight;let o;try{o=JSON.parse(line)}catch(e){log('INFO','USB←','raw: '+line);return}log('INFO','USB←',o.type||'data',line);if(o.type==='button'&&o.control==='keypad'&&typeof o.key==='string'&&/^[0-9*#]$/.test(o.key)){pressKey(o.key,true);return}if(o.type==='hello'){toast('Board: '+(o.board||'ESP32'));$('#metricUsbText').textContent='connected · '+(o.fw||'firmware found')}if(o.type==='status'&&o.component==='modem'){$('#metricModem').textContent=String(o.state||'UNKNOWN').toUpperCase();state.diag['Modem + SIM']=String(o.state||'UNKNOWN').toUpperCase()}if(o.type==='diag'){state.diag[mapComponent(o.component)]=String(o.state||'UNKNOWN').toUpperCase();renderDiagnostics()}if(o.type==='log')log(o.level||'INFO','FW',o.message||line)}
+function handleLine(line){if(!line.trim())return;$('#serialBox').innerHTML+='<div>'+esc(now()+' ← '+line)+'</div>';$('#serialBox').scrollTop=$('#serialBox').scrollHeight;let o;try{o=JSON.parse(line)}catch(e){log('INFO','USB←','raw: '+line);return}log('INFO','USB←',o.type||'data',line);if(state.identityResolve){
+ if(isPlastidHello(o)){const done=state.identityResolve;clearIdentity();done(true);}
+ else if(o.type==='hello'){const done=state.identityResolve;clearIdentity();done(false);}
+ return;
+}
+if(!state.usb)return;
+if(o.type==='button'&&o.control==='keypad'&&typeof o.key==='string'&&/^[0-9*#]$/.test(o.key)){pressKey(o.key,true);return}if(o.type==='hello'){toast('Board: '+(o.board||'ESP32'));$('#metricUsbText').textContent='connected · '+(o.fw||'firmware found')}if(o.type==='status'&&o.component==='modem'){$('#metricModem').textContent=String(o.state||'UNKNOWN').toUpperCase();state.diag['Modem + SIM']=String(o.state||'UNKNOWN').toUpperCase()}if(o.type==='diag'){state.diag[mapComponent(o.component)]=String(o.state||'UNKNOWN').toUpperCase();renderDiagnostics()}if(o.type==='log')log(o.level||'INFO','FW',o.message||line)}
 function mapComponent(c){let x={'display':'TFT panel','keypad':'Keypad','joystick':'Nav controls','controls':'Nav controls','modem':'Modem + SIM','audio_in':'Microphone','audio_out':'Speaker / amp','battery':'LiPo / charger','haptics':'Vibration motor','sd':'microSD','esp32':'ESP32-S3'};return x[c]||c}
-async function disconnectUsb(doLog=true){try{if(state.reader){await state.reader.cancel()}if(state.writer){state.writer.releaseLock();state.writer=null}if(state.port){await state.port.close();state.port=null}}catch(e){}state.usb=false;$('#usbStatus').textContent='SIMULATION MODE';$('#usbDot').className='dot';$('#metricUsb').textContent='OFFLINE';$('#metricUsbDot').className='dot warn';$('#metricUsbText').textContent='waiting for board';$('#connectBtn').disabled=false;$('#disconnectBtn').disabled=true;if(doLog)log('WARN','USB','serial disconnected')}
+async function disconnectUsb(doLog=true){
+ if(doLog)manualUsbDisconnect=true;
+ if(state.identityResolve){const done=state.identityResolve;clearIdentity();done(false);}
+ try{if(state.reader){await state.reader.cancel()}if(state.writer){state.writer.releaseLock();state.writer=null}if(state.port){await state.port.close();state.port=null}}catch(e){}state.usb=false;$('#usbStatus').textContent='SIMULATION MODE';$('#usbDot').className='dot';$('#metricUsb').textContent='OFFLINE';$('#metricUsbDot').className='dot warn';$('#metricUsbText').textContent='waiting for board';$('#connectBtn').disabled=false;$('#disconnectBtn').disabled=true;if(doLog)log('WARN','USB','serial disconnected')}
 function consoleSend(){let v=$('#consoleInput').value.trim();if(!v)return;let data;try{data=JSON.parse(v)}catch(e){data={op:'raw',data:v}}sendObj(data);$('#consoleInput').value=''}function openConsole(){$('#consolePanel').scrollIntoView({behavior:'smooth'})}function toggleConsole(){let b=$('#consoleBody');b.classList.toggle('hidden')}
 function exportLogs(){const blob=new Blob([JSON.stringify({exported:new Date().toISOString(),protocol:'Plastid Lab JSONL v0.1',events:state.logs},null,2)],{type:'application/json'});download(blob,'plastid-lab-logs.json');log('INFO','SYSTEM','exported event logs')}
 function exportAll(){const blob=new Blob([JSON.stringify({exported:new Date().toISOString(),screen:state.screen,contacts:state.contacts,calls:state.calls,messages:state.messages,logs:state.logs},null,2)],{type:'application/json'});download(blob,'plastid-lab-state.json')}
 function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}function resetSandbox(){if(!confirm('Reset local contacts, calls, messages and logs?'))return;localStorage.removeItem('plastid-lab');location.reload()}
 function switchTabForPage(p){let map={'Phone':'phone','Contacts':'phone','Messages':'messages','Diagnostics':'diagnostics','Gallery':'overview','Settings':'settings'};switchTab(map[p]||'overview')}
 function keydown(e){if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;let k=e.key.toLowerCase();let dirMap={arrowup:'up',arrowdown:'down',arrowleft:'left',arrowright:'right',i:'up',k:'down',j:'left',l:'right'};if(dirMap[k]){e.preventDefault();nav(dirMap[k],k==='i'||k==='k'||k==='j'||k==='l'?'L':'R')}else if(k==='enter'||k===' '){e.preventDefault();nav('select','R')}else if(k==='c'){nav('select','L')}else if(k==='escape'||k==='backspace'){e.preventDefault();phoneAction('end')}else if(/^[0-9*#]$/.test(e.key)){pressKey(e.key)}}
-function init(){renderKeypad();renderPhone();renderMessages();renderDiagnostics();renderLogs();renderMiniDiag();drawScreen();$$('.tab').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));$$('[data-stick]').forEach(b=>b.addEventListener('click',()=>nav(b.dataset.dir,b.dataset.stick)));$('#connectBtn').addEventListener('click',connectUsb);$('#disconnectBtn').addEventListener('click',()=>disconnectUsb());$('#exportBtn').addEventListener('click',exportLogs);$('#logFilter').addEventListener('change',renderLogs);$('#resolution').addEventListener('change',e=>{let a=e.target.value==='240x320'?[240,320]:[320,240];setScreen(a[0],a[1])});$('#displayDriver').addEventListener('change',e=>log('INFO','DISPLAY','driver profile: '+e.target.value));$('#dialInput').addEventListener('input',()=>{});document.addEventListener('keydown',keydown);log('INFO','SYSTEM','Plastid Lab started in simulation mode');if(!('serial'in navigator))log('WARN','USB','Web Serial requires a supported Chromium browser on localhost or secure origin')}
+function init(){renderKeypad();renderPhone();renderMessages();renderDiagnostics();renderLogs();renderMiniDiag();drawScreen();$$('.tab').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));$$('[data-stick]').forEach(b=>b.addEventListener('click',()=>nav(b.dataset.dir,b.dataset.stick)));$('#connectBtn').addEventListener('click',connectUsb);$('#autoConnect').checked=localStorage.getItem('plastid-auto-connect')!=='off';$('#autoConnect').addEventListener('change',e=>{localStorage.setItem('plastid-auto-connect',e.target.checked?'on':'off');if(e.target.checked){manualUsbDisconnect=false;tryAutoConnect();}});if('serial' in navigator){navigator.serial.addEventListener('connect',()=>{setTimeout(tryAutoConnect,600)});setTimeout(tryAutoConnect,450);}$('#disconnectBtn').addEventListener('click',()=>disconnectUsb());$('#exportBtn').addEventListener('click',exportLogs);$('#logFilter').addEventListener('change',renderLogs);$('#resolution').addEventListener('change',e=>{let a=e.target.value==='240x320'?[240,320]:[320,240];setScreen(a[0],a[1])});$('#displayDriver').addEventListener('change',e=>log('INFO','DISPLAY','driver profile: '+e.target.value));$('#dialInput').addEventListener('input',()=>{});document.addEventListener('keydown',keydown);log('INFO','SYSTEM','Plastid Lab started in simulation mode');if(!('serial'in navigator))log('WARN','USB','Web Serial requires a supported Chromium browser on localhost or secure origin')}
 window.plastidHost={getPage:()=>state.page,showPage:(name)=>{showPage(name);switchTabForPage(name)},redraw:drawScreen,getContacts:()=>state.contacts,getMessages:()=>state.messages,getCalls:()=>state.calls,switchTab,toast};window.drawScreen=drawScreen;window.phoneAction=phoneAction;window.runDiagnostics=runDiagnostics;window.switchTab=switchTab;window.sendCommand=sendCommand;window.openConsole=openConsole;window.toggleConsole=toggleConsole;window.consoleSend=consoleSend;window.exportAll=exportAll;window.resetSandbox=resetSandbox;window.newContact=newContact;window.sendMessage=sendMessage;window.multiTapHint=multiTapHint;window.clearLogs=clearLogs;window.exportLogs=exportLogs;init();
 })();
 </script><script src="/ui_editor.js"></script><script src="/base_pod_studio.js"></script><script src="/screen_editor.js"></script><script src="/wiring_lab.js"></script><script src="/multitap_editor.js"></script></body></html>
