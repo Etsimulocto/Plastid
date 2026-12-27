@@ -1,0 +1,38 @@
+# Plastid — first landscape TFT + keypad test
+
+This is a **new, separate** firmware sketch. The proven `Plastid_Keypad_Bench` sketch remains unchanged. Uploading replaces the sketch *on the chosen ESP32*, so verify the board identity first.
+
+## Wiring
+ESP32-S3 N16R8 **Phone board**, 3.3V logic. Keypad remains as already tested: C1/C2/C3 → GPIO4/5/6; R1/R2/R3/R4 → GPIO7/8/9/10. Passive keypad does not need 3V3, 5V or GND. Keypad contact 8 not connected.
+
+Red 2.4" SPI TFT presumed ILI9341 (controller marking unverified):
+- VCC→3V3, GND→GND
+- CS→GPIO14, RESET→GPIO16, DC→GPIO15
+- SDI(MOSI)→GPIO11, SCK→GPIO12, SDO(MISO)→GPIO13
+- LED→3V3 **only on the board already confirmed compatible by its working backlight test**
+- T_IRQ, T_DO, T_DIN, T_CS, T_CLK disconnected (touch later)
+- Do not connect any display input to 5V. Physically follow printed ESP32 GPIO labels: header pins are not sequential.
+
+## Arduino IDE 2 steps
+1. Close Plastid's USB connection, and close the Arduino Serial Monitor before uploading.
+2. Pull the branch on PC:
+   ```powershell
+   cd $HOME\Plastid
+   git pull origin setup/makerphone-lab
+   ```
+3. In Arduino IDE, choose **File > Open** and browse to:
+   `C:\Users\quart\Plastid\plastid\firmware\Plastid_Keypad_TFT_Bench\Plastid_Keypad_TFT_Bench.ino`
+4. Go to **Tools > Manage Libraries** (Library Manager). Install **Adafruit GFX Library** and **Adafruit ILI9341** by Adafruit. Accept dependency installation prompts.
+5. Select **ESP32S3 Dev Module**, **USB CDC On Boot: Enabled**, **Flash Size: 16MB**, **PSRAM: OPI**, and the physically verified **Phone COM port**. Do NOT select the HappyJarz or Ozobot board and do not assume COM7 is permanent.
+6. Click **✓ Verify** first. If the sketch compiles, click **→ Upload**. The sketch replaces currently installed keypad firmware on the Phone. No upload is performed automatically by Git pull.
+7. TFT should show **PLASTID PHONE / DISPLAY ONLINE / 320 x 240**. Pressing the physical keypad adds its character to the on-screen key history. **This is only a local test pattern; PC app pixels are not yet mirrored to TFT.**
+8. To use Plastid Lab, **close Arduino Serial Monitor** so the COM port is free. Start `plastid/START_PLASTID_PC.bat` in PowerShell, open `http://127.0.0.1:8765/plastid_lab.html` in Edge. After prior browser permission, Auto-connect can recognize this `Plastid` firmware when only one authorized port is visible. Verify 12 keys in app.
+
+## Troubleshooting
+- Screen lit but blank: check TFT CS/DC/RESET/MOSI/SCK wiring, cable orientation and actual controller type, then check serial boot messages. The driver assumes ILI9341, not confirmed by the PCB printing alone.
+- Screen shows an image but rotated opposite direction: change `display.setRotation(1)` to `3` and re-upload. Both are landscape.
+- Display works but keypad fails: check rows are **GPIO7, GPIO8, GPIO9, GPIO10**, physically nonconsecutive on this board.
+- App cannot open USB: close Arduino Serial Monitor and any other program holding COM; verify board's new COM port after upload.
+- If compile error mentions `Adafruit_ILI9341.h` or `Adafruit_GFX.h`, install those libraries through Arduino Library Manager, then Verify again.
+
+**Not tested on the actual user hardware yet**; source created and committed, no remote flashing, compilation or optical test completed.
