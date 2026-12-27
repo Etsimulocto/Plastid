@@ -175,3 +175,10 @@ Keep the local server terminal open; browse to **http://127.0.0.1:8765/plastid_l
 **Firmware flashing currently uses Arduino IDE**, not a Plastid app button. For the large N16R8 Phone choose ESP32S3 Dev Module, USB CDC On Boot **Enabled**, Flash Size **16MB**, PSRAM **OPI**, and confirm the real Phone port. Install Adafruit GFX Library and Adafruit ILI9341. Git pull **does not** flash the board. Arduino sketchbook/libraries should stay outside protected OneDrive locations if library installation is denied. A one-click verified firmware uploader (Arduino CLI / prebuilt binaries with board identity safeguards) is a **future task**, not yet available.
 
 **Outstanding hardware and software tests:** compile and upload v0.7 with the saved Arduino settings, test theme adjustments on the real display, reconfirm automatic page sync and multi-tap USB input, inspect PC/firmware failures separately. No cellular modem, Bluetooth audio, haptic feedback, battery/charging or SD card integration is confirmed.
+
+
+### Pinout & Wiring tab: actual Phone bench map (December 27, 2026)
+
+The app's `wiring_lab.js` now documents the actual 14-position TFT header in its photographed order, verified SPI assignments (MOSI 11, SCK 12, MISO 13, CS 14, DC 15, RESET 16), backlight LED and VCC on the **tested module's** 3.3V supply, and all 7 tested 3×4 keypad GPIOs (4–10). Existing browser wiring notes, colors and nonblank assignments are preserved; only previously blank verified signal assignments are populated. A **Restore verified TFT + keypad GPIO map** button updates the app's planning records after checking potential conflicts; it never touches device firmware.
+
+Touch input has its own unassigned `T_IRQ/T_DO/T_DIN/T_CS/T_CLK` rows for the planned **December 28** test. Both mini-joystick sections stay unassigned until the modules expected **December 30** have been inspected; do not guess their pins or analog/digital interface. Actual touch and joysticks are not yet verified. Saved plans use browser localStorage; export JSON before moving browsers or clearing data.
