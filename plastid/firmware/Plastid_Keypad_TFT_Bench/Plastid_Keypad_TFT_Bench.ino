@@ -110,6 +110,7 @@ uint16_t parseRgb565(const char* rgb,uint16_t fallback){
   }
   return display.color565((value>>16)&255,(value>>8)&255,value&255);
 }
+void paintRemote(); // Explicit forward declaration for Arduino/C++ toolchains.
 void themeContent(const char* data){
   char value[16];
   if(readTextField(data,"bg",value,sizeof(value)))themeBg=parseRgb565(value,themeBg);
