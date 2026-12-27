@@ -1,0 +1,172 @@
+/*
+ * PLASTID PHONE — Rev 0 Keypad + ILI9341 landscape TFT bench sketch
+ *
+ * Purpose: keep the previously tested 3x4 keypad and ADD a simple TFT
+ * display check (320x240 landscape). No modem, audio, SD, or touchscreen.
+ *
+ * Hardware: LARGE ESP32-S3 N16R8 PHONE board only. NOT HappyJarz.
+ * Uploading this sketch replaces the currently running keypad sketch.
+ * The original Plastid_Keypad_Bench sketch remains in its own folder.
+ *
+ * Passive keypad (no keypad power/GND):
+ *   C1=GPIO4, C2=GPIO5, C3=GPIO6
+ *   R1=GPIO7, R2=GPIO8, R3=GPIO9, R4=GPIO10
+ *   keypad contact 8 = leave disconnected
+ *
+ * TFT pins (the separate display's printed labels):
+ *   VCC -> 3V3 (verify actual display power requirements first)
+ *   GND -> GND
+ *   CS  -> GPIO14
+ *   RESET -> GPIO16
+ *   DC -> GPIO15
+ *   SDI(MOSI) -> GPIO11
+ *   SCK -> GPIO12
+ *   SDO(MISO) -> GPIO13
+ *   LED -> 3V3 (only for the confirmed matching module/backlight circuit)
+ *   T_IRQ, T_DO, T_DIN, T_CS, T_CLK -> disconnected for first test
+ *
+ * Arduino Library Manager:
+ *   "Adafruit GFX Library"
+ *   "Adafruit ILI9341"
+ *   Install requested dependencies when prompted.
+ * Board: ESP32S3 Dev Module, USB CDC On Boot: Enabled.
+ */
+
+#include <Arduino.h>
+#include <SPI.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_ILI9341.h>
+
+static constexpr uint8_t TFT_SCK=12;
+static constexpr uint8_t TFT_MISO=13;
+static constexpr uint8_t TFT_MOSI=11;
+static constexpr uint8_t TFT_CS=14;
+static constexpr uint8_t TFT_DC=15;
+static constexpr uint8_t TFT_RESET=16;
+
+Adafruit_ILI9341 display(TFT_CS,TFT_DC,TFT_RESET);
+
+static const uint8_t ROWS[4]={7,8,9,10};
+static const uint8_t COLS[3]={4,5,6};
+static const char KEYS[4][3]={
+  {'1','2','3'},
+  {'4','5','6'},
+  {'7','8','9'},
+  {'*','0','#'}
+};
+static bool stable[4][3]={};
+static bool candidate[4][3]={};
+static uint32_t changedAt[4][3]={};
+static uint32_t nextScan=0, nextStatus=0;
+static char rx[256];
+static size_t rxUsed=0;
+static char history[27]="";
+static uint8_t historyLength=0;
+static char lastKey='-';
+
+void paint() {
+  // These graphics are local demo content, not yet a remote PC screen mirror.
+  display.fillScreen(ILI9341_NAVY);
+  display.fillRect(0,0,320,34,ILI9341_DARKCYAN);
+  display.setTextWrap(false);
+  display.setTextColor(ILI9341_WHITE);
+  display.setTextSize(2);
+  display.setCursor(12,9);
+  display.print("PLASTID PHONE");
+  display.drawRoundRect(9,45,302,185,9,ILI9341_CYAN);
+  display.setTextSize(2);
+  display.setTextColor(ILI9341_YELLOW);
+  display.setCursor(19,60);
+  display.print("DISPLAY ONLINE");
+  display.setTextSize(1);
+  display.setTextColor(ILI9341_GREEN);
+  display.setCursor(19,93);
+  display.print("320 x 240 / LANDSCAPE");
+  display.setTextSize(2);
+  display.setTextColor(ILI9341_WHITE);
+  display.setCursor(19,119);
+  display.print("LAST KEY: ");
+  display.print(lastKey);
+  display.drawFastHLine(19,148,280,ILI9341_DARKCYAN);
+  display.setTextSize(2);
+  display.setTextColor(ILI9341_CYAN);
+  display.setCursor(19,163);
+  display.print(history);
+  display.setTextColor(ILI9341_WHITE);
+  display.setTextSize(1);
+  display.setCursor(19,208);
+  display.print("USB keypad events -> Plastid Lab");
+}
+
+void onPress(char key) {
+  lastKey=key;
+  if(historyLength>=25) {
+    memmove(history,history+1,historyLength-1);
+    --historyLength;
+  }
+  history[historyLength++]=key;
+  history[historyLength]='\0';
+  paint();
+  Serial.printf("{\"type\":\"button\",\"control\":\"keypad\",\"key\":\"%c\",\"action\":\"press\"}\n",key);
+}
+
+void hello() {
+  Serial.println("{\"type\":\"hello\",\"board\":\"esp32s3\",\"fw\":\"plastid-keypad-tft-bench-0.2\",\"project\":\"Plastid\",\"protocol\":1}");
+}
+void status() {
+  Serial.printf("{\"type\":\"status\",\"component\":\"keypad\",\"state\":\"ready\",\"uptime_ms\":%lu}\n",(unsigned long)millis());
+}
+void command(const char* s) {
+  if(strstr(s,"\"hello\"")) hello();
+  else if(strstr(s,"\"display.test\"")) {
+    paint();
+    Serial.println("{\"type\":\"diag\",\"component\":\"display\",\"state\":\"pass\",\"detail\":\"test pattern command submitted to display (not optical verification)\"}");
+  }else if(strstr(s,"\"keypad.scan\"")||strstr(s,"\"diag.run\"")) {
+    Serial.println("{\"type\":\"diag\",\"component\":\"keypad\",\"state\":\"pass\",\"detail\":\"scanner running; keypresses must be tested physically\"}");
+  }else if(strstr(s,"\"status\"")) status();
+  else Serial.println("{\"type\":\"error\",\"code\":\"unsupported\"}");
+}
+void readHost() {
+  while(Serial.available()) {
+    const char c=(char)Serial.read();
+    if(c=='\n'){rx[rxUsed]='\0';if(rxUsed)command(rx);rxUsed=0;}
+    else if(c!='\r'){if(rxUsed<sizeof(rx)-1)rx[rxUsed++]=c;else rxUsed=0;}
+  }
+}
+void scanKeypad() {
+  bool sampled[4][3]={};
+  for(uint8_t r=0;r<4;r++) {
+    pinMode(ROWS[r],OUTPUT);
+    digitalWrite(ROWS[r],LOW);
+    delayMicroseconds(75);
+    for(uint8_t c=0;c<3;c++)sampled[r][c]=(digitalRead(COLS[c])==LOW);
+    pinMode(ROWS[r],INPUT_PULLUP);
+  }
+  const uint32_t now=millis();
+  for(uint8_t r=0;r<4;r++)for(uint8_t c=0;c<3;c++) {
+    const bool value=sampled[r][c];
+    if(value!=candidate[r][c]) {candidate[r][c]=value;changedAt[r][c]=now;}
+    if(value!=stable[r][c]&&(uint32_t)(now-changedAt[r][c])>=25) {
+      stable[r][c]=value;
+      if(value)onPress(KEYS[r][c]);
+    }
+  }
+}
+void setup() {
+  Serial.begin(115200);
+  for(uint8_t c=0;c<3;c++)pinMode(COLS[c],INPUT_PULLUP);
+  for(uint8_t r=0;r<4;r++)pinMode(ROWS[r],INPUT_PULLUP);
+  SPI.begin(TFT_SCK,TFT_MISO,TFT_MOSI,TFT_CS);
+  display.begin(10000000);   // 10 MHz for conservative breadboard SPI test
+  display.setRotation(1);     // Landscape 320 x 240
+  paint();
+  delay(350);
+  hello();
+  status();
+}
+void loop() {
+  readHost();
+  const uint32_t now=millis();
+  if((int32_t)(now-nextScan)>=0){nextScan=now+5;scanKeypad();}
+  if((int32_t)(now-nextStatus)>=0){nextStatus=now+10000;status();}
+}
