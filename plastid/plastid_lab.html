@@ -72,19 +72,37 @@ function physicalPagePayload(){
  }
  return {op:'display.page',title:asciiDisplayText(state.page.toUpperCase(),22),line1:asciiDisplayText(lines[0]||''),line2:asciiDisplayText(lines[1]||''),line3:asciiDisplayText(lines[2]||''),line4:asciiDisplayText(lines[3]||'')};
 }
-function syncPhysicalScreen(){
+let lastPhysicalPageJson='';
+let physicalScreenInFlight=false;
+let physicalScreenPending=false;
+async function syncPhysicalScreen(force=false){
  if(!state.usb||!state.writer)return;
- // No framebuffer transfer: keep USB light and make redraw idempotent.
  const payload=physicalPagePayload();
- if(sendObj(payload,false)){
+ const json=JSON.stringify(payload);
+ if(!force&&json===lastPhysicalPageJson)return;
+ if(physicalScreenInFlight){physicalScreenPending=true;return;}
+ physicalScreenInFlight=true;
+ try{
+  // Serialize writes: do not queue a new whole-screen redraw on every
+  // click, or compete with the board's identity handshake.
+  await state.writer.write(new TextEncoder().encode(json+'\n'));
+  lastPhysicalPageJson=json;
   const label=$('#physicalDisplayStatus');
-  if(label)label.textContent='Physical TFT: '+payload.title+' sent · text layout';
+  if(label)label.textContent='Physical TFT: '+payload.title+' sent · auto sync';
+ }catch(err){
+  log('WARN','USB','TFT sync failed: '+err.message);
+ }finally{
+  physicalScreenInFlight=false;
+  if(physicalScreenPending){
+   physicalScreenPending=false;
+   schedulePhysicalScreen();
+  }
  }
 }
 function schedulePhysicalScreen(){
- // Reenable automatic sync only after the USB reader is proven stable.
- // Explicit "Sync TFT" is still available, and the keypad UI stays live.
- return;
+ if(!state.usb||!state.writer)return;
+ clearTimeout(physicalScreenTimer);
+ physicalScreenTimer=setTimeout(()=>{physicalScreenTimer=null;void syncPhysicalScreen();},250);
 }
 function drawScreen(){schedulePhysicalScreen();const c=$('#lcd'),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);ctx.fillStyle='#071724';ctx.fillRect(0,0,w,h);ctx.fillStyle='#12364b';ctx.fillRect(0,0,w,22);ctx.fillStyle='#e6f6ff';ctx.font='bold 11px monospace';ctx.fillText('10:24',8,15);ctx.fillText('▮▮▮  ▰',w-74,15);ctx.strokeStyle='#49d5ce';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,23);ctx.lineTo(w,23);ctx.stroke();ctx.fillStyle='#91a9b5';ctx.font='9px monospace';ctx.fillText('PLASTID  ·  '+state.page.toUpperCase(),8,37);
 const app=state.page;if(window.plastidScreenEditor?.draw(ctx,w,h,app))return;if(app==='Home'){ctx.fillStyle='#daf6fa';ctx.font='bold 17px sans-serif';ctx.fillText('Hello, Architect',8,69);ctx.fillStyle='#91a9b5';ctx.font='10px sans-serif';ctx.fillText('Choose an app',8,88);let labels=['Phone','Contacts','Messages','Diagnostics','Gallery','Settings'];let cols=w>=300?3:2,cellW=(w-20)/cols,cellH=Math.min(55,(h-115)/Math.ceil(labels.length/cols));labels.forEach((a,i)=>{let x=8+(i%cols)*cellW,y=103+Math.floor(i/cols)*cellH;ctx.fillStyle=i===state.selected?'#167779':'#153345';ctx.fillRect(x,y,cellW-5,cellH-5);ctx.strokeStyle=i===state.selected?'#7df2e8':'#2d5263';ctx.strokeRect(x+.5,y+.5,cellW-6,cellH-6);ctx.fillStyle='#eafcff';ctx.font='11px sans-serif';ctx.fillText(a,x+8,y+20);ctx.fillStyle='#62d7d1';ctx.font='8px monospace';ctx.fillText(['☎','◉','✉','▦','▧','⚙'][i],x+8,y+cellH-14)})}else{ctx.fillStyle='#d9f4f7';ctx.font='bold 16px sans-serif';ctx.fillText(app,8,68);ctx.fillStyle='#adc3cc';ctx.font='10px sans-serif';let lines=[];if(app==='Phone'){lines=['Enter digits on the keypad','Press green to simulate call','No modem connected']}else if(app==='Contacts'){lines=state.contacts.slice(0,4).map(x=>x.name+'  '+x.number);if(!lines.length)lines=['No contacts yet']}else if(app==='Messages'){lines=state.messages.slice(-4).map(x=>x.to+': '+x.text.slice(0,24));if(!lines.length)lines=['No local test messages']}else if(app==='Diagnostics'){lines=['ESP32: '+(state.usb?'USB connected':'offline'),'Modem: not connected','Run checks in Diagnostics tab']}else if(app==='Gallery'){lines=['SD card: not connected','Image library awaits hardware']}else if(app==='Settings'){lines=[w+' x '+h+' pixels','Display: configured preview','USB: 115200 baud']};lines.forEach((l,i)=>ctx.fillText(l,8,91+i*17));ctx.fillStyle='#49d5ce';ctx.fillRect(8,h-22,w-16,1);ctx.fillStyle='#91a9b5';ctx.font='9px sans-serif';ctx.fillText('◂ Back          OK Select',8,h-8)}ctx.fillStyle='#63d5ce';ctx.fillRect(0,h-3,w,3)}
@@ -109,6 +127,7 @@ function sendObj(o,display=true){if(display)log('INFO','USB→',JSON.stringify(o
 function sendCommand(op){if(op==='hello')sendObj({op:'hello',app:'Plastid Lab',version:'0.1.0'});else sendObj({op:op,id:'pl-'+Date.now()})}
 function setUsbOnline(){
  state.usb=true;
+ lastPhysicalPageJson='';
  $('#usbStatus').textContent='PLASTID PHONE CONNECTED · 115200';
  $('#usbDot').className='dot ok';
  $('#metricUsb').textContent='ONLINE';
@@ -251,6 +270,9 @@ if(o.type==='button'&&o.control==='keypad'&&typeof o.key==='string'&&/^[0-9*#]$/
 function mapComponent(c){let x={'display':'TFT panel','keypad':'Keypad','joystick':'Nav controls','controls':'Nav controls','modem':'Modem + SIM','audio_in':'Microphone','audio_out':'Speaker / amp','battery':'LiPo / charger','haptics':'Vibration motor','sd':'microSD','esp32':'ESP32-S3'};return x[c]||c}
 async function disconnectUsb(doLog=true){
  if(doLog)manualUsbDisconnect=true;
+ clearTimeout(physicalScreenTimer);
+ physicalScreenTimer=null;
+ lastPhysicalPageJson='';
  if(state.identityResolve){const done=state.identityResolve;clearIdentity();done(false);}
  try{if(state.reader){await state.reader.cancel()}if(state.writer){state.writer.releaseLock();state.writer=null}if(state.port){await state.port.close();state.port=null}}catch(e){}state.usb=false;$('#usbStatus').textContent='SIMULATION MODE';$('#usbDot').className='dot';$('#metricUsb').textContent='OFFLINE';$('#metricUsbDot').className='dot warn';$('#metricUsbText').textContent='waiting for board';$('#connectBtn').disabled=false;$('#disconnectBtn').disabled=true;if(doLog)log('WARN','USB','serial disconnected')}
 function consoleSend(){let v=$('#consoleInput').value.trim();if(!v)return;let data;try{data=JSON.parse(v)}catch(e){data={op:'raw',data:v}}sendObj(data);$('#consoleInput').value=''}function openConsole(){$('#consolePanel').scrollIntoView({behavior:'smooth'})}function toggleConsole(){let b=$('#consoleBody');b.classList.toggle('hidden')}
@@ -259,7 +281,7 @@ function exportAll(){const blob=new Blob([JSON.stringify({exported:new Date().to
 function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}function resetSandbox(){if(!confirm('Reset local contacts, calls, messages and logs?'))return;localStorage.removeItem('plastid-lab');location.reload()}
 function switchTabForPage(p){let map={'Phone':'phone','Contacts':'phone','Messages':'messages','Diagnostics':'diagnostics','Gallery':'overview','Settings':'settings'};switchTab(map[p]||'overview')}
 function keydown(e){if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;let k=e.key.toLowerCase();let dirMap={arrowup:'up',arrowdown:'down',arrowleft:'left',arrowright:'right',i:'up',k:'down',j:'left',l:'right'};if(dirMap[k]){e.preventDefault();nav(dirMap[k],k==='i'||k==='k'||k==='j'||k==='l'?'L':'R')}else if(k==='enter'||k===' '){e.preventDefault();nav('select','R')}else if(k==='c'){nav('select','L')}else if(k==='escape'||k==='backspace'){e.preventDefault();phoneAction('end')}else if(/^[0-9*#]$/.test(e.key)){pressKey(e.key)}}
-function init(){renderKeypad();renderPhone();renderMessages();renderDiagnostics();renderLogs();renderMiniDiag();drawScreen();$$('.tab').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));$$('[data-stick]').forEach(b=>b.addEventListener('click',()=>nav(b.dataset.dir,b.dataset.stick)));$('#connectBtn').addEventListener('click',connectUsb);$('#autoConnect').checked=localStorage.getItem('plastid-auto-connect')!=='off';$('#autoConnect').addEventListener('change',e=>{localStorage.setItem('plastid-auto-connect',e.target.checked?'on':'off');if(e.target.checked){manualUsbDisconnect=false;tryAutoConnect();}});if('serial' in navigator){navigator.serial.addEventListener('connect',()=>{setTimeout(tryAutoConnect,600)});setTimeout(tryAutoConnect,450);}$('#disconnectBtn').addEventListener('click',()=>disconnectUsb());$('#exportBtn').addEventListener('click',exportLogs);$('#logFilter').addEventListener('change',renderLogs);$('#resolution').addEventListener('change',e=>{let a=e.target.value==='240x320'?[240,320]:[320,240];setScreen(a[0],a[1])});$('#displayDriver').addEventListener('change',e=>log('INFO','DISPLAY','driver profile: '+e.target.value));$('#dialInput').addEventListener('input',drawScreen);$('#syncPhysicalScreen').addEventListener('click',()=>{syncPhysicalScreen();toast(state.usb?'TFT sync requested':'Connect Plastid USB first')});document.addEventListener('keydown',keydown);log('INFO','SYSTEM','Plastid Lab started in simulation mode');if(!('serial'in navigator))log('WARN','USB','Web Serial requires a supported Chromium browser on localhost or secure origin')}
+function init(){renderKeypad();renderPhone();renderMessages();renderDiagnostics();renderLogs();renderMiniDiag();drawScreen();$$('.tab').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));$$('[data-stick]').forEach(b=>b.addEventListener('click',()=>nav(b.dataset.dir,b.dataset.stick)));$('#connectBtn').addEventListener('click',connectUsb);$('#autoConnect').checked=localStorage.getItem('plastid-auto-connect')!=='off';$('#autoConnect').addEventListener('change',e=>{localStorage.setItem('plastid-auto-connect',e.target.checked?'on':'off');if(e.target.checked){manualUsbDisconnect=false;tryAutoConnect();}});if('serial' in navigator){navigator.serial.addEventListener('connect',()=>{setTimeout(tryAutoConnect,600)});setTimeout(tryAutoConnect,450);}$('#disconnectBtn').addEventListener('click',()=>disconnectUsb());$('#exportBtn').addEventListener('click',exportLogs);$('#logFilter').addEventListener('change',renderLogs);$('#resolution').addEventListener('change',e=>{let a=e.target.value==='240x320'?[240,320]:[320,240];setScreen(a[0],a[1])});$('#displayDriver').addEventListener('change',e=>log('INFO','DISPLAY','driver profile: '+e.target.value));$('#dialInput').addEventListener('input',drawScreen);$('#syncPhysicalScreen').addEventListener('click',()=>{void syncPhysicalScreen(true);toast(state.usb?'TFT sync requested':'Connect Plastid USB first')});document.addEventListener('keydown',keydown);log('INFO','SYSTEM','Plastid Lab started in simulation mode');if(!('serial'in navigator))log('WARN','USB','Web Serial requires a supported Chromium browser on localhost or secure origin')}
 window.plastidHost={getPage:()=>state.page,showPage:(name)=>{showPage(name);switchTabForPage(name)},redraw:drawScreen,getContacts:()=>state.contacts,getMessages:()=>state.messages,getCalls:()=>state.calls,switchTab,toast};window.drawScreen=drawScreen;window.phoneAction=phoneAction;window.runDiagnostics=runDiagnostics;window.switchTab=switchTab;window.sendCommand=sendCommand;window.openConsole=openConsole;window.toggleConsole=toggleConsole;window.consoleSend=consoleSend;window.exportAll=exportAll;window.resetSandbox=resetSandbox;window.newContact=newContact;window.sendMessage=sendMessage;window.multiTapHint=multiTapHint;window.clearLogs=clearLogs;window.exportLogs=exportLogs;init();
 })();
 </script><script src="/ui_editor.js"></script><script src="/base_pod_studio.js"></script><script src="/screen_editor.js"></script><script src="/wiring_lab.js"></script><script src="/multitap_editor.js"></script></body></html>
