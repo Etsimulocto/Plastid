@@ -51,7 +51,13 @@ function setScreen(w,h){state.screen={w,h};const c=$('#lcd');c.width=w;c.height=
 // Phase 1 physical TFT integration: USB text layout, not pixel mirroring.
 let physicalScreenTimer=null;
 function asciiDisplayText(input,max=40){
- return String(input??'').normalize('NFKD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^\\x20-\\x7E]/g,'?').slice(0,max);
+ // Keep ordinary printable ASCII. The original patterns accidentally had
+ // doubled backslashes, converting most characters to question marks.
+ return String(input??'')
+  .normalize('NFKD')
+  .replace(/[\u0300-\u036f]/g,'')
+  .replace(/[^\x20-\x7E]/g,'?')
+  .slice(0,max);
 }
 function physicalPagePayload(){
  let lines=[];
