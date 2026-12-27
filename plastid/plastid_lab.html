@@ -190,7 +190,7 @@ async function readSerial(){
     state.rxBuffer='';
     continue;
    }
-   const lines=state.rxBuffer.split(/\\r?\\n/);
+   const lines=state.rxBuffer.split(/\r?\n/);
    state.rxBuffer=lines.pop();
    for(const line of lines)handleLine(line);
   }
@@ -205,7 +205,15 @@ async function readSerial(){
   if(state.port)void disconnectUsb(false);
  }
 }
-function handleLine(line){if(!line.trim())return;$('#serialBox').innerHTML+='<div>'+esc(now()+' ← '+line)+'</div>';$('#serialBox').scrollTop=$('#serialBox').scrollHeight;let o;try{o=JSON.parse(line)}catch(e){log('INFO','USB←','raw: '+line);return}log('INFO','USB←',o.type||'data',line);if(state.identityResolve){
+function handleLine(line){if(!line.trim())return;
+ const serialBox=$('#serialBox');
+ if(serialBox){
+  const entry=document.createElement('div');
+  entry.textContent=now()+' ← '+line.slice(0,400);
+  serialBox.appendChild(entry);
+  while(serialBox.childElementCount>100)serialBox.removeChild(serialBox.firstElementChild);
+  serialBox.scrollTop=serialBox.scrollHeight;
+ }let o;try{o=JSON.parse(line)}catch(e){log('INFO','USB←','raw: '+line);return}log('INFO','USB←',o.type||'data',line);if(state.identityResolve){
  if(isPlastidHello(o)){const done=state.identityResolve;clearIdentity();done(true);}
  else if(o.type==='hello'){const done=state.identityResolve;clearIdentity();done(false);}
  return;
