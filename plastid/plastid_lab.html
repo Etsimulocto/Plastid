@@ -72,23 +72,41 @@ function physicalPagePayload(){
  }
  return {op:'display.page',title:asciiDisplayText(state.page.toUpperCase(),22),line1:asciiDisplayText(lines[0]||''),line2:asciiDisplayText(lines[1]||''),line3:asciiDisplayText(lines[2]||''),line4:asciiDisplayText(lines[3]||'')};
 }
+let lastPhysicalThemeJson='';
+function physicalThemePayload(){
+ const theme=window.plastidLiveTheme||{};
+ const hex=(v,fallback)=>/^#[0-9a-fA-F]{6}$/.test(String(v||''))?v:fallback;
+ const size=Math.max(12,Math.min(30,Number(theme.screenFont)||18));
+ return {op:'display.theme',bg:hex(theme.screenBg,'#071724'),
+  fg:hex(theme.screenColor,'#e8f3f7'),
+  accent:hex(theme.accent,'#48d6d0'),
+  scale:String(size>=18?2:1),contrast:theme.highContrast?'1':'0'};
+}
+window.addEventListener('plastid-theme-change',schedulePhysicalScreen);
 let lastPhysicalPageJson='';
 let physicalScreenInFlight=false;
 let physicalScreenPending=false;
 async function syncPhysicalScreen(force=false){
  if(!state.usb||!state.writer)return;
  const payload=physicalPagePayload();
- const json=JSON.stringify(payload);
- if(!force&&json===lastPhysicalPageJson)return;
+ const pageJson=JSON.stringify(payload);
+ const themeJson=JSON.stringify(physicalThemePayload());
+ if(!force&&pageJson===lastPhysicalPageJson&&themeJson===lastPhysicalThemeJson)return;
  if(physicalScreenInFlight){physicalScreenPending=true;return;}
  physicalScreenInFlight=true;
  try{
-  // Serialize writes: do not queue a new whole-screen redraw on every
-  // click, or compete with the board's identity handshake.
-  await state.writer.write(new TextEncoder().encode(json+'\n'));
-  lastPhysicalPageJson=json;
+  // One USB write at a time. Theme and content are independent compact JSON
+  // lines, preserving the firmware's small serial RX buffer.
+  if(force||themeJson!==lastPhysicalThemeJson){
+   await state.writer.write(new TextEncoder().encode(themeJson+'\n'));
+   lastPhysicalThemeJson=themeJson;
+  }
+  if(force||pageJson!==lastPhysicalPageJson){
+   await state.writer.write(new TextEncoder().encode(pageJson+'\n'));
+   lastPhysicalPageJson=pageJson;
+  }
   const label=$('#physicalDisplayStatus');
-  if(label)label.textContent='Physical TFT: '+payload.title+' sent · auto sync';
+  if(label)label.textContent='Physical TFT: '+payload.title+' · theme + text sync';
  }catch(err){
   log('WARN','USB','TFT sync failed: '+err.message);
  }finally{
@@ -128,6 +146,7 @@ function sendCommand(op){if(op==='hello')sendObj({op:'hello',app:'Plastid Lab',v
 function setUsbOnline(){
  state.usb=true;
  lastPhysicalPageJson='';
+ lastPhysicalThemeJson='';
  $('#usbStatus').textContent='PLASTID PHONE CONNECTED · 115200';
  $('#usbDot').className='dot ok';
  $('#metricUsb').textContent='ONLINE';
