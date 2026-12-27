@@ -60,9 +60,10 @@ static uint32_t changedAt[4][3]={};
 static uint32_t nextScan=0, nextStatus=0;
 static char rx[256];
 static size_t rxUsed=0;
-static char history[27]="";
+static char history[23]="";
 static uint8_t historyLength=0;
 static char lastKey='-';
+static bool displayDirty=false;
 
 void paint() {
   // These graphics are local demo content, not yet a remote PC screen mirror.
@@ -98,20 +99,35 @@ void paint() {
   display.print("USB keypad events -> Plastid Lab");
 }
 
+// Update just the variable text fields, not the full 320x240 framebuffer.
+void paintDynamic() {
+  display.fillRect(139,117,32,21,ILI9341_NAVY);
+  display.setTextWrap(false);
+  display.setTextColor(ILI9341_WHITE);
+  display.setTextSize(2);
+  display.setCursor(139,119);
+  display.print(lastKey);
+  display.fillRect(18,161,283,22,ILI9341_NAVY);
+  display.setTextColor(ILI9341_CYAN);
+  display.setTextSize(2);
+  display.setCursor(19,163);
+  display.print(history);
+}
+
 void onPress(char key) {
   lastKey=key;
-  if(historyLength>=25) {
+  if(historyLength>=22) {
     memmove(history,history+1,historyLength-1);
     --historyLength;
   }
   history[historyLength++]=key;
   history[historyLength]='\0';
-  paint();
+  displayDirty=true;
   Serial.printf("{\"type\":\"button\",\"control\":\"keypad\",\"key\":\"%c\",\"action\":\"press\"}\n",key);
 }
 
 void hello() {
-  Serial.println("{\"type\":\"hello\",\"board\":\"esp32s3\",\"fw\":\"plastid-keypad-tft-bench-0.2\",\"project\":\"Plastid\",\"protocol\":1}");
+  Serial.println("{\"type\":\"hello\",\"board\":\"esp32s3\",\"fw\":\"plastid-keypad-tft-bench-0.3\",\"project\":\"Plastid\",\"protocol\":1}");
 }
 void status() {
   Serial.printf("{\"type\":\"status\",\"component\":\"keypad\",\"state\":\"ready\",\"uptime_ms\":%lu}\n",(unsigned long)millis());
@@ -151,6 +167,8 @@ void scanKeypad() {
       if(value)onPress(KEYS[r][c]);
     }
   }
+  // Report all key edges before performing the smaller display refresh.
+  if(displayDirty){displayDirty=false;paintDynamic();}
 }
 void setup() {
   Serial.begin(115200);
