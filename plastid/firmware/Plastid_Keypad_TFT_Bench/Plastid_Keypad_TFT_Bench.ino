@@ -73,24 +73,24 @@ static char remoteDial[36]="";
 // small bench protocol. The PC normalizes Unicode before sending.
 bool readTextField(const char* src,const char* key,char* dest,size_t cap){
   char token[32];
-  snprintf(token,sizeof(token),"\\\"%s\\\"",key);
+  snprintf(token,sizeof(token),"\"%s\"",key);
   const char* p=strstr(src,token);
   if(!p) return false;
   p+=strlen(token);
-  while(*p==' '||*p=='\\t')++p;
+  while(*p==' '||*p=='\t')++p;
   if(*p++!=':')return false;
-  while(*p==' '||*p=='\\t')++p;
+  while(*p==' '||*p=='\t')++p;
   if(*p++!='"')return false;
   size_t n=0;
   while(*p && *p!='"'){
     char c=*p++;
-    if(c=='\\\\' && *p){
+    if(c=='\\' && *p){
       c=*p++;
       if(c=='n'||c=='r'||c=='t')c=' ';
     }
     if(c>=32 && c<=126 && n+1<cap)dest[n++]=c;
   }
-  dest[n]='\\0';
+  dest[n]='\0';
   return true;
 }
 void paintRemote(){
@@ -125,7 +125,7 @@ void remoteContent(const char* data){
   for(uint8_t i=0;i<4;i++){
     char field[8];
     snprintf(field,sizeof(field),"line%d",(int)i+1);
-    pageLines[i][0]='\\0';
+    pageLines[i][0]='\0';
     readTextField(data,field,pageLines[i],sizeof(pageLines[i]));
   }
   remotePage=true;
@@ -218,10 +218,10 @@ void status() {
 }
 void command(const char* s) {
   if(strstr(s,"\"hello\"")) hello();
-  else if(strstr(s,"\\\"display.page\\\"")) {
+  else if(strstr(s,"\"display.page\"")) {
     remoteContent(s);
-    emitIfReady("{\\\"type\\\":\\\"display\\\",\\\"component\\\":\\\"display\\\",\\\"state\\\":\\\"updated\\\"}\\n");
-  }else if(strstr(s,"\\\"display.test\\\"")) {
+    emitIfReady("{\"type\":\"display\",\"component\":\"display\",\"state\":\"updated\"}\n");
+  }else if(strstr(s,"\"display.test\"")) {
     paint();
     emitIfReady("{\"type\":\"diag\",\"component\":\"display\",\"state\":\"pass\",\"detail\":\"test pattern command submitted to display (not optical verification)\"}\n");
   }else if(strstr(s,"\"keypad.scan\"")||strstr(s,"\"diag.run\"")) {
